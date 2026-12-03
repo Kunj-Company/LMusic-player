@@ -33,6 +33,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.twilighty.lmusic.data.database.QqMusicPlaylistEntity
 import com.twilighty.lmusic.presentation.components.SmartImage
+import com.twilighty.lmusic.presentation.components.rememberSmartImageTargetSize
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import androidx.compose.ui.res.stringResource
@@ -181,6 +182,7 @@ fun QqMusicDashboardScreen(
                             SmartImage(
                                 model = avatarUrl,
                                 contentDescription = stringResource(R.string.cd_user_avatar),
+                                targetSize = rememberSmartImageTargetSize(48.dp),
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape),
@@ -237,17 +239,6 @@ fun QqMusicDashboardScreen(
                     fontFamily = GoogleSansRounded,
                     fontWeight = FontWeight.Bold
                 )
-                if (playlists.isEmpty()) {
-                    TextButton(onClick = { viewModel.syncAll() }) {
-                        Icon(
-                            Icons.Rounded.Sync,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.dash_action_sync), fontFamily = GoogleSansRounded)
-                    }
-                }
             }
 
             // Playlist list
@@ -485,6 +476,7 @@ private fun QqPlaylistCard(
                         contentDescription = playlist.name,
                         contentScale = ContentScale.Crop,
                         shape = RoundedCornerShape(12.dp),
+                        targetSize = rememberSmartImageTargetSize(56.dp),
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

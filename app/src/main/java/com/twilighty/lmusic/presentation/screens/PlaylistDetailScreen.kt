@@ -131,7 +131,6 @@ import com.twilighty.lmusic.data.model.SortOption
 import com.twilighty.lmusic.data.model.PlaylistShapeType
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.ui.graphics.RectangleShape
@@ -301,11 +300,6 @@ fun PlaylistDetailScreen(
                 )
                 if (!isFolderPlaylist) {
                     YuyuIconButton(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = editPlaylistLabel,
-                        onClick = { showEditPlaylistDialog = true }
-                    )
-                    YuyuIconButton(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = moreOptionsLabel,
                         onClick = { showPlaylistOptionsSheet = true }
@@ -459,7 +453,8 @@ fun PlaylistDetailScreen(
                                 },
                                 song = song,
                                 isCurrentSong = playerStableState.currentSong?.id == song.id,
-                                isPlaying = playerStableState.isPlaying,
+                                // Only the current row is told about play/pause, so the other rows skip when it toggles.
+                                isPlaying = playerStableState.currentSong?.id == song.id && playerStableState.isPlaying,
                                 isDragging = isDragging,
                                 onRemoveClick = {
                                     if (!isFolderPlaylist) {
@@ -876,38 +871,5 @@ private fun PlaylistMosaicArt(
                 )
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-// SongPickerBottomSheet moved to com.twilighty.lmusic.presentation.components
-fun RenamePlaylistDialog(currentName: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
-    var newName by remember { mutableStateOf(TextFieldValue(currentName)) }
-    val renameTitle = stringResource(R.string.presentation_batch_b_rename_playlist_dialog_title)
-    val newNameLabel = stringResource(R.string.presentation_batch_b_new_name)
-    val renameAction = stringResource(R.string.action_rename)
-    YuyuDialog(
-        onDismissRequest = onDismiss,
-        title = renameTitle,
-        actions = {
-            YuyuButton(
-                text = stringResource(R.string.cancel),
-                onClick = onDismiss,
-                style = YuyuButtonStyle.Secondary
-            )
-            YuyuButton(
-                text = renameAction,
-                onClick = { if (newName.text.isNotBlank()) onRename(newName.text) },
-                enabled = newName.text.isNotBlank() && newName.text != currentName
-            )
-        }
-    ) {
-        YuyuTextField(
-            value = newName,
-            onValueChange = { newName = it },
-            label = newNameLabel,
-            singleLine = true
-        )
     }
 }

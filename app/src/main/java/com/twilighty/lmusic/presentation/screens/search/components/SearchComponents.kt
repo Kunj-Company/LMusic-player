@@ -63,8 +63,11 @@ object SearchMatch {
         }
     }
 
+    // Compiled once: ranking a result list calls normalize() twice per candidate.
+    private val whitespaceRuns = Regex("\\s+")
+
     private fun normalize(text: String): String =
-        text.trim().lowercase().replace(Regex("\\s+"), " ")
+        text.trim().lowercase().replace(whitespaceRuns, " ")
 }
 
 /** Section title with an optional "See all"-style action, padded like the rest of Search. */

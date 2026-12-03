@@ -34,10 +34,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,14 +56,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.worker.SyncProgress
-import com.twilighty.lmusic.presentation.viewmodel.LyricsRefreshProgress
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
 import androidx.compose.ui.res.vectorResource
 import androidx.core.view.HapticFeedbackConstantsCompat
@@ -544,85 +540,6 @@ private fun syncPhaseLabel(phase: SyncProgress.SyncPhase): String =
                     SyncProgress.SyncPhase.COMPLETING -> R.string.presentation_batch_f_sync_phase_completing
                 }
         )
-
-@Composable
-fun RefreshLyricsItem(
-        isRefreshing: Boolean,
-        progress: LyricsRefreshProgress,
-        onRefresh: () -> Unit
-) {
-    Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                        modifier = Modifier.padding(end = 14.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                            painter = painterResource(id = R.drawable.rounded_lyrics_24),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
-
-                Column(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                            text = stringResource(R.string.presentation_batch_f_refresh_lyrics_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                            text = stringResource(R.string.presentation_batch_f_refresh_lyrics_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                FilledIconButton(
-                        onClick = onRefresh,
-                        enabled = !isRefreshing,
-                        colors =
-                                IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                                )
-                ) {
-                    Icon(
-                            imageVector = Icons.Outlined.Sync,
-                            contentDescription = stringResource(R.string.presentation_batch_f_cd_refresh_lyrics),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-
-            if (isRefreshing && progress.hasProgress) {
-                Spacer(modifier = Modifier.height(12.dp))
-                LinearProgressIndicator(
-                        progress = { progress.progress },
-                        modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                        text = stringResource(
-                            R.string.presentation_batch_f_refresh_lyrics_processing,
-                            progress.currentCount,
-                            progress.totalSongs
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun ActionSettingsItem(

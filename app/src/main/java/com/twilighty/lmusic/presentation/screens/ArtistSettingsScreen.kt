@@ -92,6 +92,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.presentation.components.CollapsibleCommonTopBar
+import com.twilighty.lmusic.presentation.components.CollapsingTopBarHeight
+import com.twilighty.lmusic.presentation.components.belowCollapsingTopBar
 import com.twilighty.lmusic.presentation.components.ExpressiveTopBarContent
 import com.twilighty.lmusic.presentation.viewmodel.ArtistSettingsViewModel
 import kotlinx.coroutines.launch
@@ -171,12 +173,10 @@ fun ArtistSettingsScreen(
             .nestedScroll(nestedScrollConnection)
             .fillMaxSize()
     ) {
-        val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
-
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = currentTopBarHeightDp + 8.dp, bottom = 100.dp)
+            modifier = Modifier.fillMaxSize().belowCollapsingTopBar(topBarHeight),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp)
         ) {
             // Rescan Required Warning
             item {
@@ -335,6 +335,8 @@ fun ArtistSettingsScreen(
                 )
             }
         }
+        // Only the bar reads the animated height, so only the bar recomposes while it collapses.
+        CollapsingTopBarHeight(topBarHeight) { currentTopBarHeightDp ->
         CollapsibleCommonTopBar(
             title = stringResource(R.string.setcat_artists_title),
             collapseFraction = collapseFraction,
@@ -342,6 +344,7 @@ fun ArtistSettingsScreen(
             onBackClick = { navController.popBackStack() },
             expandedTitleStartPadding = 20.dp
         )
+        }
     }
 }
 

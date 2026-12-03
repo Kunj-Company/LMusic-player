@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.contentDescription
@@ -39,9 +38,6 @@ import com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics
 import com.twilighty.lmusic.presentation.viewmodel.ArtistStoryState
 import com.twilighty.lmusic.presentation.yuyu.Yuyu
 import com.twilighty.lmusic.presentation.yuyu.YuyuArt
-import com.twilighty.lmusic.presentation.yuyu.YuyuButton
-import com.twilighty.lmusic.presentation.yuyu.YuyuButtonSize
-import com.twilighty.lmusic.presentation.yuyu.YuyuButtonStyle
 import com.twilighty.lmusic.presentation.yuyu.YuyuCard
 import com.twilighty.lmusic.presentation.yuyu.YuyuEmptyState
 import com.twilighty.lmusic.presentation.yuyu.YuyuIconButton
@@ -63,9 +59,7 @@ import java.time.ZoneId
 fun ArtistStorySection(
     artistName: String,
     state: ArtistStoryState,
-    canPlay: Boolean,
     onPlaySong: (Song) -> Unit,
-    onPlayArtist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
@@ -75,17 +69,7 @@ fun ArtistStorySection(
             YuyuEmptyState(
                 title = "No story yet",
                 body = "Play something by $artistName to start one.",
-            ) {
-                if (canPlay) {
-                    YuyuButton(
-                        text = "Play",
-                        onClick = onPlayArtist,
-                        style = YuyuButtonStyle.Accent,
-                        size = YuyuButtonSize.Small,
-                        icon = rememberVectorPainter(Icons.Rounded.PlayArrow)
-                    )
-                }
-            }
+            )
         }
         is ArtistStoryState.Ready -> ArtistStoryContent(artistName, state, onPlaySong, modifier)
     }

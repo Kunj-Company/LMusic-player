@@ -139,7 +139,8 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingDashboardScreen(
     val loggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
     val accountName by viewModel.accountName.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val stablePlayerState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+    val stablePlayerStateHolder = playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+    val stablePlayerState by stablePlayerStateHolder
     val serviceName = viewModel.serviceName
     val page = state.openPage
 
@@ -154,22 +155,32 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingDashboardScreen(
     var showAccountSheet by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
 
-    val actions = StreamingRowActions<T, C>(
-        currentSongId = stablePlayerState.currentSong?.id,
-        isPlaying = stablePlayerState.isPlaying,
-        songIdOf = { toSong(it).id },
-        play = { tracks, start, queueName ->
-            viewModel.prepareQueue(tracks, start)
-            playerViewModel.playSongs(tracks.map(toSong), toSong(start), queueName)
-        },
-        open = viewModel::openCollection,
-        more = { track ->
-            viewModel.saveForOptions(track)
-            playerViewModel.selectSongForInfo(toSong(track))
-            showSongSheet = true
-        },
-        download = { viewModel.download(listOf(it)) },
-    )
+    // One instance for the life of the screen. It used to be rebuilt on every player-state
+    // change, which gave every row new click lambdas and recomposed all of them.
+    val currentSongIdState = remember(stablePlayerStateHolder) {
+        derivedStateOf { stablePlayerStateHolder.value.currentSong?.id }
+    }
+    val isPlayingState = remember(stablePlayerStateHolder) {
+        derivedStateOf { stablePlayerStateHolder.value.isPlaying }
+    }
+    val actions = remember(viewModel, playerViewModel, toSong, currentSongIdState, isPlayingState) {
+        StreamingRowActions<T, C>(
+            currentSongIdProvider = { currentSongIdState.value },
+            isPlayingProvider = { isPlayingState.value },
+            songIdOf = { toSong(it).id },
+            play = { tracks, start, queueName ->
+                viewModel.prepareQueue(tracks, start)
+                playerViewModel.playSongs(tracks.map(toSong), toSong(start), queueName)
+            },
+            open = viewModel::openCollection,
+            more = { track ->
+                viewModel.saveForOptions(track)
+                playerViewModel.selectSongForInfo(toSong(track))
+                showSongSheet = true
+            },
+            download = { viewModel.download(listOf(it)) },
+        )
+    }
 
     LaunchedEffect(loggedIn) { viewModel.onSession(loggedIn) }
     BackHandler(enabled = state.canGoBack) { viewModel.closePage() }
@@ -244,7 +255,6 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingDashboardScreen(
                 showAccountSheet = false
                 confirmSignOut = true
             },
-            onOpenSettings = onOpenSettings?.let { open -> { showAccountSheet = false; open() } },
             onDismiss = { showAccountSheet = false },
         )
     }
@@ -576,15 +586,6 @@ private fun <T : StreamingTrack, C : StreamingCollection> StreamingPageContent(
         YuyuDetailAppBar(
             onBack = onBack,
             title = if (headerScrolledAway) page.title else null,
-            actions = {
-                if (importable) {
-                    YuyuIconButton(
-                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        contentDescription = "Import as LMusic playlist",
-                        onClick = onImport,
-                    )
-                }
-            },
         )
         LazyColumn(
             state = listState,
@@ -655,10 +656,11 @@ private fun <T : StreamingTrack, C : StreamingCollection> StreamingPageContent(
             }
 
             items(tracks, key = { "page-t-${it.key}" }, contentType = { "track-row" }) { track ->
+                val isCurrent = actions.currentSongId == actions.songIdOf(track)
                 StreamingTrackRow(
                     track = track,
-                    isCurrent = actions.currentSongId == actions.songIdOf(track),
-                    isPlaying = actions.isPlaying,
+                    isCurrent = isCurrent,
+                    isPlaying = isCurrent && actions.isPlaying,
                     onClick = { actions.play(tracks, track, page.title) },
                     onMore = { actions.more(track) },
                     onDownload = { actions.download(track) },
@@ -732,7 +734,6 @@ private fun AccountSheet(
     brandColor: Color,
     brandIcon: ImageVector,
     onSignOut: () -> Unit,
-    onOpenSettings: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -772,14 +773,6 @@ private fun AccountSheet(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            if (onOpenSettings != null) {
-                YuyuActionRow(
-                    text = "$serviceName settings",
-                    subtitle = "Streaming and download quality",
-                    icon = androidx.compose.ui.res.painterResource(com.twilighty.lmusic.R.drawable.rounded_settings_24),
-                    onClick = onOpenSettings,
-                )
-            }
             YuyuActionRow(
                 text = "Sign out",
                 icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.Logout),
@@ -855,42 +848,5 @@ private fun StreamingSongSheet(
             bottomBarHeight = resolveNavBarOccupiedHeight(systemNavBarInset, navBarCompactMode),
             playerViewModel = playerViewModel,
         )
-    }
-}
-
-/** The service's suggestions for the text being typed (used by the main Search screen too). */
-@Composable
-fun StreamingSearchSuggestions(
-    suggestions: List<String>,
-    onPick: (String) -> Unit,
-) {
-    if (suggestions.isEmpty()) return
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        suggestions.forEach { suggestion ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .clip(YuyuShapes.md)
-                    .clickable(role = Role.Button) { onPick(suggestion) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Yuyu.textMuted,
-                )
-                Text(
-                    suggestion,
-                    style = YuyuType.body,
-                    color = Yuyu.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }

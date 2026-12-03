@@ -80,6 +80,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.presentation.components.CollapsibleCommonTopBar
+import com.twilighty.lmusic.presentation.components.CollapsingTopBarHeight
+import com.twilighty.lmusic.presentation.components.belowCollapsingTopBar
 import com.twilighty.lmusic.presentation.components.MiniPlayerHeight
 import com.twilighty.lmusic.presentation.viewmodel.AudioCapabilities
 import com.twilighty.lmusic.presentation.viewmodel.AudioOutputCategory
@@ -164,13 +166,11 @@ fun DeviceCapabilitiesScreen(
             .nestedScroll(nestedScrollConnection)
             .fillMaxSize()
     ) {
-        val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
-
         if (state.isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = currentTopBarHeightDp),
+                    .belowCollapsingTopBar(topBarHeight),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator()
@@ -179,11 +179,13 @@ fun DeviceCapabilitiesScreen(
             DeviceCapabilitiesContent(
                 state = state,
                 lazyListState = lazyListState,
-                topPadding = currentTopBarHeightDp,
-                modifier = Modifier.fillMaxSize()
+                topPadding = 0.dp,
+                modifier = Modifier.fillMaxSize().belowCollapsingTopBar(topBarHeight)
             )
         }
 
+        // Only the bar reads the animated height, so only the bar recomposes while it collapses.
+        CollapsingTopBarHeight(topBarHeight) { currentTopBarHeightDp ->
         CollapsibleCommonTopBar(
             title = stringResource(R.string.settings_category_device_capabilities_title),
             collapseFraction = collapseFraction,
@@ -193,6 +195,7 @@ fun DeviceCapabilitiesScreen(
             collapsedTitleStartPadding = 68.dp,
             maxLines = 2
         )
+        }
     }
 }
 

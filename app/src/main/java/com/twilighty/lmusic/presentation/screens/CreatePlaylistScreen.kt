@@ -3,10 +3,7 @@
 package com.twilighty.lmusic.presentation.screens
 
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.twilighty.lmusic.presentation.yuyu.Yuyu
-import com.twilighty.lmusic.presentation.yuyu.YuyuButton
-import com.twilighty.lmusic.presentation.yuyu.YuyuButtonStyle
 import com.twilighty.lmusic.presentation.yuyu.YuyuChip
 import com.twilighty.lmusic.presentation.yuyu.YuyuOverline
 import com.twilighty.lmusic.presentation.yuyu.YuyuSegmented
@@ -57,7 +54,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
@@ -192,7 +188,6 @@ private enum class PlaylistCreationMode {
 fun CreatePlaylistDialog(
     visible: Boolean,
     onDismiss: () -> Unit,
-    onGenerateClick: () -> Unit,
     onCreate: (String, String?, Int?, String?, List<String>, Float, Float, Float, String?, Float?, Float?, Float?, Float?, String?) -> Unit
 ) {
     val transitionState = remember { MutableTransitionState(false) }
@@ -214,7 +209,6 @@ fun CreatePlaylistDialog(
             ) {
                 CreatePlaylistContent(
                     onDismiss = onDismiss,
-                    onGenerateClick = onGenerateClick,
                     onCreate = onCreate
                 )
             }
@@ -278,7 +272,6 @@ fun EditPlaylistDialog(
 @Composable
 private fun CreatePlaylistContent(
     onDismiss: () -> Unit,
-    onGenerateClick: () -> Unit,
     onCreate: (String, String?, Int?, String?, List<String>, Float, Float, Float, String?, Float?, Float?, Float?, Float?, String?) -> Unit
 ) {
     val context = LocalContext.current
@@ -558,8 +551,7 @@ private fun CreatePlaylistContent(
                      creationMode = creationMode,
                      onCreationModeChange = { creationMode = it },
                      selectedSmartRule = selectedSmartRule,
-                     onSmartRuleChange = { selectedSmartRule = it },
-                     onGenerateClick = onGenerateClick
+                     onSmartRuleChange = { selectedSmartRule = it }
                  )
             } else {
                 SongPickerSelectionPane(
@@ -823,8 +815,7 @@ private fun PlaylistFormContent(
     creationMode: PlaylistCreationMode,
     onCreationModeChange: (PlaylistCreationMode) -> Unit,
     selectedSmartRule: SmartPlaylistRule,
-    onSmartRuleChange: (SmartPlaylistRule) -> Unit,
-    onGenerateClick: (() -> Unit)? = null
+    onSmartRuleChange: (SmartPlaylistRule) -> Unit
 ) {
     if (showCropUi && imageBitmap != null) {
          // Fullscreen Crop UI overrides normal content
@@ -1051,19 +1042,6 @@ private fun PlaylistFormContent(
                         onCreationModeChange(if (index == 1) PlaylistCreationMode.SMART else PlaylistCreationMode.MANUAL)
                     },
                     modifier = Modifier.padding(horizontal = 22.dp)
-                )
-            }
-
-            // AI Generation Button - only show in Create mode (not Edit mode)
-            if (onGenerateClick != null) {
-                YuyuButton(
-                    text = stringResource(R.string.presentation_batch_f_generate_with_ai),
-                    onClick = onGenerateClick,
-                    style = YuyuButtonStyle.Secondary,
-                    icon = rememberVectorPainter(Icons.Rounded.AutoAwesome),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 4.dp)
                 )
             }
 

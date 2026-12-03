@@ -16,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -84,7 +82,7 @@ internal fun LazyListScope.radioItems(
     }
     item(key = "radio_search") { RadioSearch(vm) }
     if (favourites.isNotEmpty()) {
-        item(key = "radio_favs") { StationSection("Favourites", favourites, favIds, state, vm) }
+        item(key = "radio_favs") { StationSection("Liked stations", favourites, favIds, state, vm) }
     }
     item(key = "radio_picks") { StationSection("Picks", vm.curatedStations, favIds, state, vm) }
     item(key = "radio_browse") {
@@ -207,8 +205,11 @@ private fun StationRow(station: RadioStation, isFav: Boolean, state: LofiState, 
                 Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Yuyu.accentText, modifier = Modifier.size(20.dp))
             }
             YuyuIconButton(
-                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = if (isFav) "Remove from favourites" else "Add to favourites",
+                painter = androidx.compose.ui.res.painterResource(
+                    if (isFav) com.twilighty.lmusic.R.drawable.round_favorite_24
+                    else com.twilighty.lmusic.R.drawable.rounded_favorite_24
+                ),
+                contentDescription = if (isFav) "Unlike" else "Like",
                 onClick = { vm.toggleFavourite(station) },
                 tint = if (isFav) Yuyu.accentText else null,
                 size = 40.dp,

@@ -687,16 +687,15 @@ class MusicRepositoryImpl @Inject constructor(
 
     override fun getMusicByGenre(genreId: String): Flow<List<Song>> {
         return combine(
-            userPreferencesRepository.mockGenresEnabledFlow,
             userPreferencesRepository.allowedDirectoriesFlow,
             libraryBlockedDirectoriesFlow
-        ) { mockEnabled, allowedDirs, blockedDirs ->
-            Triple(mockEnabled, allowedDirs, blockedDirs)
-        }.flatMapLatest { (mockEnabled, allowedDirs, blockedDirs) ->
+        ) { allowedDirs, blockedDirs ->
+            allowedDirs to blockedDirs
+        }.flatMapLatest { (allowedDirs, blockedDirs) ->
             flow {
                 val (allowedParentDirs, applyDirectoryFilter) =
                     computeAllowedDirs(allowedDirs, blockedDirs)
-                val genreName = if (mockEnabled) "Mock" else genreId
+                val genreName = genreId
                 emit(
                     if (genreName.equals("unknown", ignoreCase = true)) {
                         musicDao.getSongsWithNullGenre(

@@ -199,7 +199,7 @@ fun MoreScreen(
 
             item {
                 MoreActionChip(
-                    label = "Up next",
+                    label = "Queue",
                     subtitle = upNextTitle,
                     icon = Icons.Rounded.SkipNext,
                     onClick = onQueueClick,

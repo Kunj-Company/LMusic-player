@@ -1219,7 +1219,8 @@ private fun LazyListScope.songSection(
         EnhancedSongListItem(
             modifier = Modifier.padding(horizontal = SearchGutter, vertical = 2.dp),
             song = song,
-            isPlaying = isPlaying,
+            // Only the current row is told about play/pause, so the other rows skip when it toggles.
+            isPlaying = isPlaying && currentPlayingSongId == song.id,
             isCurrentSong = currentPlayingSongId == song.id,
             onMoreOptionsClick = onSongMoreOptionsClick,
             onClick = { onPlay(song) },
@@ -1270,7 +1271,8 @@ private fun LazyListScope.libraryMatchesItems(
         EnhancedSongListItem(
             modifier = Modifier.padding(horizontal = SearchGutter, vertical = 2.dp),
             song = song,
-            isPlaying = isPlaying,
+            // Only the current row is told about play/pause, so the other rows skip when it toggles.
+            isPlaying = isPlaying && currentPlayingSongId == song.id,
             isCurrentSong = currentPlayingSongId == song.id,
             onMoreOptionsClick = onSongMoreOptionsClick,
             onClick = {

@@ -57,7 +57,7 @@ class AutoMediaBrowseTree @Inject constructor(
     fun getRootItems(): List<MediaItem> {
         return listOf(
             buildBrowsableItem(RECENT_ID, "Recently Played", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-            buildBrowsableItem(FAVORITES_ID, "Favorites", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+            buildBrowsableItem(FAVORITES_ID, "Liked songs", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
             buildBrowsableItem(PLAYLISTS_ID, "Playlists", null, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
             buildBrowsableItem(ALBUMS_ID, "Albums", null, MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS),
             buildBrowsableItem(ARTISTS_ID, "Artists", null, MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
