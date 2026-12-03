@@ -1,11 +1,9 @@
 package com.twilighty.lmusic.presentation.crash
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,7 +46,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.twilighty.lmusic.data.crash.CrashReport
 import com.twilighty.lmusic.data.crash.CrashReportStore
+import com.twilighty.lmusic.data.crash.Diagnostics
+import com.twilighty.lmusic.data.crash.ErrorReporter
+import com.twilighty.lmusic.data.crash.IssueReport
+import com.twilighty.lmusic.data.crash.IssueReportInput
+import com.twilighty.lmusic.data.crash.Redactor
+import com.twilighty.lmusic.data.crash.ReportPlatform
 import com.twilighty.lmusic.data.crash.SafeMode
+import com.twilighty.lmusic.presentation.report.openGitHubIssue
 import com.twilighty.lmusic.presentation.screens.SettingsItem
 import com.twilighty.lmusic.presentation.yuyu.Yuyu
 import com.twilighty.lmusic.presentation.yuyu.YuyuButton
@@ -66,19 +71,39 @@ import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------- actions
 
+/**
+ * The GitHub issue for a crash (or for safe mode without a saved crash): bug.yml prefilled with
+ * the redacted trace, diagnostics, recent non-fatal problems and the log before the crash.
+ */
+internal fun crashIssueReport(context: Context, report: CrashReport?, safeMode: Boolean = false): IssueReport {
+    val diagnostics = runCatching { Diagnostics.basic(context) }.getOrNull()
+    return IssueReport.build(
+        IssueReportInput(
+            platform = ReportPlatform.PHONE,
+            appVersion = report?.appVersion?.ifBlank { null } ?: diagnostics?.appVersion.orEmpty(),
+            device = crashDevice(report) ?: diagnostics?.device,
+            diagnostics = diagnostics?.toText(),
+            crash = report,
+            problems = ErrorReporter.recent(10),
+            logTail = report?.recentLog?.ifBlank { null },
+            safeMode = safeMode,
+        )
+    )
+}
+
+private fun crashDevice(report: CrashReport?): String? {
+    if (report == null || report.device.isBlank()) return null
+    return if (report.android.isBlank()) report.device else "${report.device}, Android ${report.android}"
+}
+
 internal fun openCrashIssue(context: Context, report: CrashReport?, safeMode: Boolean = false) {
-    val url = CrashReportStore.githubIssueUrl(report, safeMode)
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No browser found", Toast.LENGTH_SHORT).show()
-    }
+    openGitHubIssue(context, crashIssueReport(context, report, safeMode))
 }
 
 internal fun copyCrashDetails(context: Context, report: CrashReport) {
     runCatching {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("LMusic crash report", report.fullText))
+        clipboard.setPrimaryClip(ClipData.newPlainText("LMusic crash report", Redactor.redact(report.fullText)))
         Toast.makeText(context, "Details copied", Toast.LENGTH_SHORT).show()
     }
 }
@@ -88,7 +113,7 @@ internal fun shareCrashDetails(context: Context, report: CrashReport) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "LMusic crash report")
-            putExtra(Intent.EXTRA_TEXT, report.fullText)
+            putExtra(Intent.EXTRA_TEXT, Redactor.redact(report.fullText))
         }
         context.startActivity(Intent.createChooser(send, "Share crash report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

@@ -64,9 +64,8 @@ import com.twilighty.lmusic.presentation.yuyu.YuyuTopBar
 import com.twilighty.lmusic.presentation.yuyu.YuyuType
 
 private const val DeveloperName = "Abhiram NJ"
-private const val RepoUrl = "https://github.com/twilighty-abhi/lmusic-player"
+private const val RepoUrl = com.twilighty.lmusic.data.crash.BugReportConfig.REPO_URL
 private const val ReleasesUrl = "$RepoUrl/releases"
-private const val IssuesUrl = "$RepoUrl/issues"
 
 @OptIn(UnstableApi::class)
 @Suppress("UNUSED_PARAMETER")
@@ -132,11 +131,11 @@ fun AboutScreen(
             }
 
             YuyuCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                AboutLinkRow(title = "Source code", subtitle = "github.com/twilighty-abhi/lmusic-player") { openUrl(context, RepoUrl) }
+                AboutLinkRow(title = "Source code", subtitle = "github.com/${com.twilighty.lmusic.data.crash.BugReportConfig.OWNER}/${com.twilighty.lmusic.data.crash.BugReportConfig.REPO}") { openUrl(context, RepoUrl) }
                 YuyuDivider()
                 AboutLinkRow(title = "Updates", subtitle = "Every release, with the APK to install") { openUrl(context, ReleasesUrl) }
                 YuyuDivider()
-                AboutLinkRow(title = "Report a problem", subtitle = "Open an issue on GitHub") { openUrl(context, IssuesUrl) }
+                AboutLinkRow(title = "Report a problem", subtitle = "Open an issue on GitHub") { navController.navigateSafely(Screen.ReportProblem.route) }
             }
 
             YuyuTile(background = Yuyu.subtle) {

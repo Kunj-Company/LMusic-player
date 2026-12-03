@@ -80,5 +80,6 @@ sealed class Screen(val route: String) {
     object Party : Screen("party")
     object Garden : Screen("garden")
     object TasteMatch : Screen("taste_match")
+    object ReportProblem : Screen("report_problem")
 
 }

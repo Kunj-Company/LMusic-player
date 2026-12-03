@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.runtime.Composable
@@ -97,6 +98,13 @@ fun AboutSettingsPage(ctx: SettingsPageContext) {
     }
 
     SettingsGroup(title = stringResource(R.string.settings2_about_app)) {
+        SettingsValueRow(
+            title = stringResource(R.string.report_settings_row),
+            value = null,
+            subtitle = stringResource(R.string.report_settings_row_desc),
+            leadingIcon = { SettingsLeadingIcon(Icons.Outlined.BugReport) },
+            onClick = { ctx.openRoute(Screen.ReportProblem.route) },
+        )
         // Shown only when a crash report is saved (view / share / clear).
         SettingsRow(ctx, ROW_LAST_CRASH) {
             LastCrashReportSetting()
