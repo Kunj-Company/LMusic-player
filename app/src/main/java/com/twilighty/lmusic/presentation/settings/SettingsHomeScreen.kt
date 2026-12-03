@@ -28,7 +28,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import com.twilighty.lmusic.R
-import com.twilighty.lmusic.data.preferences.EqualizerPreferencesRepository
+import com.twilighty.lmusic.data.equalizer.EqualizerController
 import com.twilighty.lmusic.data.preferences.AppThemeMode
 import com.twilighty.lmusic.presentation.backup.AutoBackupViewModel
 import com.twilighty.lmusic.presentation.folders.MusicFoldersSettingsItem
@@ -49,11 +49,16 @@ import kotlinx.coroutines.flow.stateIn
 /** Live values the Settings home shows that no other settings view model exposes. */
 @HiltViewModel
 class SettingsHomeViewModel @Inject constructor(
-    equalizerPreferencesRepository: EqualizerPreferencesRepository,
+    equalizerController: EqualizerController,
 ) : ViewModel() {
     /** Whether the equalizer is switched on (the same flag as the Equalizer screen's switch). */
-    val equalizerEnabled: StateFlow<Boolean> = equalizerPreferencesRepository.equalizerEnabledFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val equalizerEnabled: StateFlow<Boolean> = equalizerController.state
+        .map { it.enabled }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            equalizerController.state.value.enabled
+        )
 }
 
 /**
