@@ -17,12 +17,12 @@
         <item quantity="other">%d songs will play next</item>
     </plurals>
     <plurals name="n_songs_added_to_favorites">
-        <item quantity="one">%d song added to favorites</item>
-        <item quantity="other">%d songs added to favorites</item>
+        <item quantity="one">%d song added to Liked songs</item>
+        <item quantity="other">%d songs added to Liked songs</item>
     </plurals>
     <plurals name="n_songs_removed_from_favorites">
-        <item quantity="one">%d song removed from favorites</item>
-        <item quantity="other">%d songs removed from favorites</item>
+        <item quantity="one">%d song removed from Liked songs</item>
+        <item quantity="other">%d songs removed from Liked songs</item>
     </plurals>
     <plurals name="n_files_deleted">
         <item quantity="one">%d file deleted</item>

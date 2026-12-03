@@ -38,6 +38,8 @@
 
     <!-- Accounts -->
     <string name="accounts_google_drive_soon">Google Drive is coming soon.</string>
+    <string name="accounts_connect_more_title">Connect another service</string>
+    <string name="accounts_connect_more_body">Services you have not linked yet.</string>
     <string name="accounts_unable_open_screen">Unable to open this screen right now.</string>
 
     <!-- Setup (subset; more keys follow in same file) -->
