@@ -74,6 +74,7 @@ import com.twilighty.lmusic.presentation.yuyu.YuyuType
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.twilighty.lmusic.R
+import com.twilighty.lmusic.presentation.screensaver.BedsideClock
 
 val predefinedTimes = listOf(0, 5, 10, 15, 20, 30, 45, 60) // 0 represents 'Off'
 
@@ -123,9 +124,28 @@ fun TimerOptionsBottomSheet(
     val isCounterActive = playCount > 1f
     val hasActiveTimer = activeTimerValueDisplay != null || isCounterActive
 
+    // A timed sleep timer was set while this sheet was open: closing the sheet opens the bedside
+    // clock, if "Bedside clock when sleep starts" is on (Sleep screen). The sheet is only ever on
+    // screen in the foreground, and BedsideClock checks that again before it opens anything.
+    var timerSetHere by remember { mutableStateOf(false) }
+    val setTimer: (Int) -> Unit = { minutes ->
+        onSetPredefinedTimer(minutes)
+        timerSetHere = true
+    }
+    val cancelTimer: () -> Unit = {
+        onCancelTimer()
+        timerSetHere = false
+    }
+    val dismiss: () -> Unit = {
+        val openBedside = timerSetHere
+        timerSetHere = false
+        onDismiss()
+        if (openBedside) BedsideClock.openIfEnabled(context)
+    }
+
     com.twilighty.lmusic.presentation.haptics.HapticBottomSheetEffect(sheetState)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         sheetState = sheetState,
         containerColor = Yuyu.canvas,
         tonalElevation = 0.dp,
@@ -182,8 +202,8 @@ fun TimerOptionsBottomSheet(
                     YuyuButton(
                         text = "Turn off",
                         onClick = {
-                            onCancelTimer()
-                            onDismiss()
+                            cancelTimer()
+                            dismiss()
                             onCancelCountedPlay()
                         },
                         style = YuyuButtonStyle.DangerQuiet,
@@ -210,10 +230,10 @@ fun TimerOptionsBottomSheet(
                             selected = activeTimerDurationMinutes == minutes && !isEndOfTrackTimerActive,
                             onClick = {
                                 if (activeTimerDurationMinutes == minutes) {
-                                    onCancelTimer()
+                                    cancelTimer()
                                 } else {
                                     onCancelCountedPlay()
-                                    onSetPredefinedTimer(minutes)
+                                    setTimer(minutes)
                                 }
                             }
                         )
@@ -223,7 +243,11 @@ fun TimerOptionsBottomSheet(
                     YuyuRadioRow(
                         title = stringResource(R.string.sleep_timer_ui_end_of_current_track),
                         selected = isEndOfTrackTimerActive,
-                        onClick = { onSetEndOfTrackTimer(!isEndOfTrackTimerActive) }
+                        onClick = {
+                            // "End of track" replaces a timed timer: no countdown for a bedside clock.
+                            timerSetHere = false
+                            onSetEndOfTrackTimer(!isEndOfTrackTimerActive)
+                        }
                     )
                     YuyuDivider()
                     YuyuRadioRow(
@@ -261,7 +285,7 @@ fun TimerOptionsBottomSheet(
                             selected = isCounterActive && playCount.toInt() == count,
                             onClick = {
                                 counterSliderPosition = count.toFloat()
-                                onCancelTimer()
+                                cancelTimer()
                                 onSetEndOfTrackTimer(false)
                                 onPlayCounter(count)
                             },
@@ -278,7 +302,7 @@ fun TimerOptionsBottomSheet(
 
             YuyuButton(
                 text = "Done",
-                onClick = onDismiss,
+                onClick = dismiss,
                 style = YuyuButtonStyle.Accent,
                 size = YuyuButtonSize.Large,
                 modifier = Modifier.fillMaxWidth()
@@ -311,10 +335,10 @@ fun TimerOptionsBottomSheet(
                         val totalMinutes = timePickerState.hour * 60 + timePickerState.minute
                         if (totalMinutes > 0) {
                             onCancelCountedPlay()
-                            onSetPredefinedTimer(totalMinutes)
+                            setTimer(totalMinutes)
                         }
                         showCustomTimePicker = false
-                        onDismiss()
+                        dismiss()
                     },
                     style = YuyuButtonStyle.Accent
                 )

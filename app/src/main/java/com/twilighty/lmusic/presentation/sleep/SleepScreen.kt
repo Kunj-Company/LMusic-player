@@ -1,12 +1,8 @@
 package com.twilighty.lmusic.presentation.sleep
 
-import android.view.WindowManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +23,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,22 +34,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.data.sleep.SleepSession
 import com.twilighty.lmusic.data.sleep.SleepSource
 import com.twilighty.lmusic.presentation.noise.NoiseSection
+import com.twilighty.lmusic.presentation.screensaver.BedsideClock
 import com.twilighty.lmusic.presentation.yuyu.Yuyu
 import com.twilighty.lmusic.presentation.yuyu.YuyuButton
 import com.twilighty.lmusic.presentation.yuyu.YuyuButtonSize
@@ -67,18 +65,20 @@ import com.twilighty.lmusic.presentation.yuyu.YuyuIconButton
 import com.twilighty.lmusic.presentation.yuyu.YuyuIconButtonStyle
 import com.twilighty.lmusic.presentation.yuyu.YuyuOverline
 import com.twilighty.lmusic.presentation.yuyu.YuyuSegmented
+import com.twilighty.lmusic.presentation.yuyu.YuyuSettingRow
+import com.twilighty.lmusic.presentation.yuyu.YuyuSwitch
 import com.twilighty.lmusic.presentation.yuyu.YuyuTopBar
 import com.twilighty.lmusic.presentation.yuyu.YuyuType
 import kotlinx.coroutines.delay
-import java.text.DateFormat
-import java.util.Date
 
 private val TIMER_CHOICES = listOf(15, 30, 45, 60, 90)
 private val FADE_CHOICES = listOf(5, 10, 15, 20)
+private const val START_WAIT_MS = 30_000L
 
 /**
  * The Sleep space: noise, lofi or a calm mix with a sleep timer whose volume lowers slowly over
- * the last minutes. "Dim" shows a near-black screen (tap to wake). Playback carries on with the
+ * the last minutes. Starting it opens the bedside clock (a dim clock with the time left) when
+ * "Bedside clock when sleep starts" is on; "Dim" opens it again. Playback carries on with the
  * screen off. [onPlaySongs] plays a list through the main player (calm mix).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -94,19 +94,37 @@ fun SleepScreen(
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val preparing by viewModel.preparing.collectAsStateWithLifecycle()
     var customOpen by remember { mutableStateOf(false) }
-    var dimmed by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Refresh the countdown only while this screen shows a running timer.
+    // Refresh the countdown only while this screen shows a running timer (not while the bedside
+    // clock or another app covers it).
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val endsAt = session?.endsAt
-    LaunchedEffect(endsAt) {
-        while (endsAt != null) {
-            now = System.currentTimeMillis()
-            delay(if (dimmed) 30_000L else 1_000L)
+    LaunchedEffect(endsAt, lifecycleOwner) {
+        if (endsAt == null) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(1_000L)
+            }
         }
     }
-    // The session ended (timer ran out): wake the screen state so it may turn off normally.
-    LaunchedEffect(session) { if (session == null) dimmed = false }
+
+    // Start was tapped: open the bedside clock once the timer is really set (the calm mix and the
+    // lofi service take a moment). It checks the setting and that this screen is still in front.
+    var openBedsideWhenSet by remember { mutableStateOf(false) }
+    LaunchedEffect(openBedsideWhenSet, endsAt != null) {
+        if (!openBedsideWhenSet) return@LaunchedEffect
+        if (endsAt != null) {
+            openBedsideWhenSet = false
+            BedsideClock.openIfEnabled(context)
+        } else {
+            // The start failed or was stopped before a timer was set: forget the request.
+            delay(START_WAIT_MS)
+            openBedsideWhenSet = false
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Yuyu.canvas)) {
         LazyColumn(
@@ -142,7 +160,7 @@ fun SleepScreen(
                         now = now,
                         fadeMinutes = settings.fadeMinutes,
                         preparing = preparing,
-                        onDim = { dimmed = true },
+                        onDim = { BedsideClock.open(context) },
                         onExtend = { viewModel.extend(10) },
                         onStop = viewModel::stop,
                         modifier = Modifier.padding(horizontal = 16.dp)
@@ -182,7 +200,10 @@ fun SleepScreen(
                         Spacer(Modifier.height(18.dp))
                         YuyuButton(
                             text = "Start",
-                            onClick = { viewModel.start(onPlaySongs) },
+                            onClick = {
+                                openBedsideWhenSet = true
+                                viewModel.start(onPlaySongs)
+                            },
                             style = YuyuButtonStyle.Accent,
                             size = YuyuButtonSize.Large,
                             icon = rememberVectorPainter(Icons.Rounded.PlayArrow),
@@ -196,9 +217,21 @@ fun SleepScreen(
                     NoiseSection(showPlayButton = false, modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
+            item(key = "bedside") {
+                YuyuCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    YuyuSettingRow(
+                        title = stringResource(R.string.bedside_setting_title),
+                        subtitle = stringResource(R.string.bedside_setting_summary),
+                        trailing = {
+                            YuyuSwitch(checked = settings.bedsideClock, onCheckedChange = viewModel::setBedsideClock)
+                        },
+                        onClick = { viewModel.setBedsideClock(!settings.bedsideClock) },
+                    )
+                }
+            }
             item(key = "tip") {
                 Text(
-                    "Keeps playing with the screen off. Use Dim to keep a dark clock on the nightstand.",
+                    stringResource(R.string.bedside_sleep_tip),
                     style = YuyuType.caption,
                     color = Yuyu.textMuted,
                     textAlign = TextAlign.Center,
@@ -214,9 +247,6 @@ fun SleepScreen(
             onDismiss = { customOpen = false },
             onSave = { viewModel.setMinutes(it); customOpen = false },
         )
-    }
-    if (dimmed && session != null) {
-        DimScreen(session = session!!, now = now, onWake = { dimmed = false })
     }
 }
 
@@ -277,51 +307,6 @@ private fun RunningCard(
                 imageVector = Icons.Rounded.Close, contentDescription = "Stop", onClick = onStop,
                 style = YuyuIconButtonStyle.Outline, size = 44.dp
             )
-        }
-    }
-}
-
-/** Near-black, minimal: a dim clock and the time left. Tap anywhere to wake. */
-@Composable
-private fun DimScreen(session: SleepSession, now: Long, onWake: () -> Unit) {
-    Dialog(
-        onDismissRequest = onWake,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(window) {
-            window?.let { w ->
-                w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                w.attributes = w.attributes.apply { screenBrightness = 0.01f; dimAmount = 0f }
-            }
-            onDispose {
-                window?.let { w ->
-                    w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
-                }
-            }
-        }
-        val clock = remember(now / 60_000L) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now)) }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onWake)
-                .semantics { contentDescription = "Dimmed. Tap to wake" },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(clock, style = YuyuType.display(56.sp), color = Color(0xFF3A3A3C))
-                Spacer(Modifier.height(8.dp))
-                val left = session.endsAt?.let { ((it - now).coerceAtLeast(0L) + 59_999L) / 60_000L }
-                Text(
-                    if (left != null) "${session.source.label} · $left min left" else session.source.label,
-                    style = YuyuType.meta,
-                    color = Color(0xFF2C2C2E)
-                )
-                Spacer(Modifier.height(40.dp))
-                Text("Tap to wake", style = YuyuType.caption, color = Color(0xFF242426))
-            }
         }
     }
 }

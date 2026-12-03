@@ -31,6 +31,7 @@ class SleepViewModel @Inject constructor(
     fun setSource(source: SleepSource) = controller.update { it.copy(source = source) }
     fun setMinutes(minutes: Int) = controller.update { it.copy(minutes = minutes) }
     fun setFadeMinutes(minutes: Int) = controller.update { it.copy(fadeMinutes = minutes) }
+    fun setBedsideClock(on: Boolean) = controller.update { it.copy(bedsideClock = on) }
     fun start(songPlayer: ((List<Song>) -> Unit)?) = controller.start(songPlayer)
     fun extend(minutes: Int) = controller.extend(minutes, session.value?.endsAt)
     fun stop() = controller.stop()

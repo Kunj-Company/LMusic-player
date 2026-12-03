@@ -119,12 +119,14 @@ class ScreensaverSession(
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
     }
 
-    fun start() {
+    /** @param withWeather false for the bedside clock, which shows no weather and so fetches none. */
+    fun start(withWeather: Boolean = true) {
         chargingWatcher.start()
         connect()
         jobs += scope.launch {
             preferences.settings.collect { _settings.value = it }
         }
+        if (!withWeather) return
         jobs += scope.launch {
             preferences.settings
                 .map { it.showWeather to it.location }
@@ -188,6 +190,8 @@ class ScreensaverSession(
         val c = controller ?: return
         if (c.isPlaying) c.pause() else c.play()
     }
+
+    fun pause() { controller?.pause() }
 
     fun next() { controller?.seekToNext() }
     fun previous() { controller?.seekToPrevious() }
