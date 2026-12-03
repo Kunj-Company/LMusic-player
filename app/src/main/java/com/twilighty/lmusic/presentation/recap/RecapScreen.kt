@@ -2,14 +2,28 @@ package com.twilighty.lmusic.presentation.recap
 
 import android.content.ClipData
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,58 +35,83 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.twilighty.lmusic.R
+import com.twilighty.lmusic.data.model.Song
+import com.twilighty.lmusic.presentation.haptics.HapticPagerEffect
+import com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics
+import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
 import com.twilighty.lmusic.presentation.yuyu.Yuyu
-import com.twilighty.lmusic.presentation.yuyu.YuyuArt
 import com.twilighty.lmusic.presentation.yuyu.YuyuButton
 import com.twilighty.lmusic.presentation.yuyu.YuyuButtonSize
 import com.twilighty.lmusic.presentation.yuyu.YuyuButtonStyle
+import com.twilighty.lmusic.presentation.yuyu.YuyuChip
 import com.twilighty.lmusic.presentation.yuyu.YuyuEmptyState
 import com.twilighty.lmusic.presentation.yuyu.YuyuIconButton
+import com.twilighty.lmusic.presentation.yuyu.YuyuIconButtonStyle
 import com.twilighty.lmusic.presentation.yuyu.YuyuShapes
 import com.twilighty.lmusic.presentation.yuyu.YuyuType
 import java.io.File
 import java.io.FileOutputStream
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.abs
+import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
+/** How long each story stays up before moving on. */
+private const val STORY_PAGE_MS = 6_500
+
+/** Plays [songs] starting at [start], under the queue name given. */
+typealias RecapPlay = (songs: List<Song>, start: Song, queueName: String) -> Unit
+
 // ---------------------------------------------------------------- Entry card on the Stats screen
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecapEntryCard(onOpen: (RecapPeriod) -> Unit, modifier: Modifier = Modifier) {
     Column(
@@ -83,156 +122,520 @@ fun RecapEntryCard(onOpen: (RecapPeriod) -> Unit, modifier: Modifier = Modifier)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(stringResource(R.string.recap_overline).uppercase(), style = YuyuType.overline, color = Yuyu.accentText)
-        Text(stringResource(R.string.recap_entry_title), style = YuyuType.h3, color = Yuyu.text)
-        Text(stringResource(R.string.recap_entry_body), style = YuyuType.meta, color = Yuyu.textMuted)
+        Text(stringResource(R.string.recap_story_entry_overline).uppercase(), style = YuyuType.overline, color = Yuyu.accentText)
+        Text(stringResource(R.string.recap_story_entry_title), style = YuyuType.h3, color = Yuyu.text)
+        Text(stringResource(R.string.recap_story_entry_body), style = YuyuType.meta, color = Yuyu.textMuted)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            YuyuButton(
-                text = stringResource(R.string.recap_weekly),
-                onClick = { onOpen(RecapPeriod.WEEK) },
-                style = YuyuButtonStyle.Primary,
-                size = YuyuButtonSize.Small
-            )
-            YuyuButton(
-                text = stringResource(R.string.recap_monthly),
-                onClick = { onOpen(RecapPeriod.MONTH) },
-                style = YuyuButtonStyle.Secondary,
-                size = YuyuButtonSize.Small
-            )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RecapPeriod.entries.forEach { period ->
+                YuyuButton(
+                    text = stringResource(currentPeriodLabel(period)),
+                    onClick = { onOpen(period) },
+                    style = if (period == RecapPeriod.WEEK) YuyuButtonStyle.Primary else YuyuButtonStyle.Secondary,
+                    size = YuyuButtonSize.Small
+                )
+            }
         }
     }
+}
+
+private fun currentPeriodLabel(period: RecapPeriod): Int = when (period) {
+    RecapPeriod.WEEK -> R.string.recap_story_this_week
+    RecapPeriod.MONTH -> R.string.recap_story_this_month
+    RecapPeriod.YEAR -> R.string.recap_story_this_year
+    RecapPeriod.ALL -> R.string.recap_story_all_time
 }
 
 // ---------------------------------------------------------------- Full-screen recap
 
+/**
+ * The recap stories. [period] is only the starting period (the view model reads it from the route);
+ * the user can change it inside. [onPlaySongs] defaults to the activity's [PlayerViewModel].
+ */
 @Composable
 fun RecapScreen(
     period: RecapPeriod,
     onClose: () -> Unit,
+    onPlaySongs: RecapPlay? = null,
     viewModel: RecapViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Yuyu.canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        when (val s = state) {
-            RecapUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), color = Yuyu.ink, strokeWidth = 2.5.dp)
-            RecapUiState.Failed -> EmptyRecap(period, onClose, failed = true)
-            is RecapUiState.Ready -> if (s.data.hasListening) RecapPager(s.data, onClose) else EmptyRecap(period, onClose, failed = false)
-        }
-    }
-}
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val artColors by viewModel.artColors.collectAsStateWithLifecycle()
 
-@Composable
-private fun EmptyRecap(period: RecapPeriod, onClose: () -> Unit, failed: Boolean) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            YuyuIconButton(imageVector = Icons.Rounded.Close, contentDescription = stringResource(R.string.recap_close), onClick = onClose)
-        }
-        Spacer(Modifier.weight(1f))
-        YuyuEmptyState(
-            title = stringResource(if (failed) R.string.recap_failed_title else R.string.recap_empty_title),
-            body = stringResource(
-                if (failed) R.string.recap_failed_body
-                else if (period == RecapPeriod.WEEK) R.string.recap_empty_body_week else R.string.recap_empty_body_month
-            )
-        )
-        Spacer(Modifier.weight(1f))
-    }
-}
-
-private enum class RecapPage { TIME, PLAYS, TOP_SONG, TOP_SONGS, TOP_ARTIST, TOP_ALBUM, RHYTHM, MOODS, STREAK, DISCOVERY, SKIPS, SUMMARY }
-
-private fun pagesFor(data: RecapData): List<RecapPage> = buildList {
-    add(RecapPage.TIME)
-    add(RecapPage.PLAYS)
-    if (data.topSongs.isNotEmpty()) {
-        add(RecapPage.TOP_SONG)
-        if (data.topSongs.size > 1) add(RecapPage.TOP_SONGS)
-    }
-    if (data.topArtists.isNotEmpty()) add(RecapPage.TOP_ARTIST)
-    if (data.topAlbum != null) add(RecapPage.TOP_ALBUM)
-    if (data.busiestDay != null || data.peakHour != null) add(RecapPage.RHYTHM)
-    if (!data.moods.isNullOrEmpty()) add(RecapPage.MOODS)
-    add(RecapPage.STREAK)
-    add(RecapPage.DISCOVERY)
-    if (data.startedCount > 0) add(RecapPage.SKIPS)
-    add(RecapPage.SUMMARY)
-}
-
-@Composable
-private fun RecapPager(data: RecapData, onClose: () -> Unit) {
-    val pages = pagesFor(data)
-    val pagerState = rememberPagerState { pages.size }
-    com.twilighty.lmusic.presentation.haptics.HapticPagerEffect(
-        pagerState = pagerState,
-        onSettledPage = { page, haptics -> if (page == pages.lastIndex) haptics.celebration() }
-    )
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val shareTitle = stringResource(R.string.recap_share_chooser)
-
-    Column(Modifier.fillMaxSize()) {
-        // Story progress + close
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            pages.indices.forEach { index ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(YuyuShapes.pill)
-                        .background(if (index <= pagerState.currentPage) Yuyu.ink else Yuyu.emphasis)
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            YuyuIconButton(imageVector = Icons.Rounded.Close, contentDescription = stringResource(R.string.recap_close), onClick = onClose)
+    val activity = remember(context) { context.findRecapActivity() }
+    val playerViewModel: PlayerViewModel? = if (onPlaySongs == null && activity != null) {
+        hiltViewModel<PlayerViewModel>(viewModelStoreOwner = activity)
+    } else null
+    val play: RecapPlay = remember(onPlaySongs, playerViewModel) {
+        { songs, start, queueName ->
+            if (onPlaySongs != null) onPlaySongs(songs, start, queueName)
+            else playerViewModel?.playSongs(songs, start, queueName)
         }
+    }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            beyondViewportPageCount = 1,
-        ) { index ->
-            val layer = rememberGraphicsLayer()
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .drawWithContent {
-                            layer.record { this@drawWithContent.drawContent() }
-                            drawLayer(layer)
-                        }
-                ) {
-                    RecapCard(page = pages[index], data = data)
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    YuyuButton(
-                        text = stringResource(R.string.recap_share),
-                        icon = rememberVectorPainter(Icons.Rounded.IosShare),
-                        style = YuyuButtonStyle.Secondary,
-                        size = YuyuButtonSize.Medium,
-                        onClick = {
-                            scope.launch { shareLayer(context, layer, "recap_${data.period.routeValue}_${pages[index].name.lowercase()}", shareTitle) }
-                        }
+    var pickerOpen by remember { mutableStateOf(false) }
+    val ready = (state as? RecapUiState.Ready)?.data
+
+    Box(Modifier.fillMaxSize().background(StoryBase)) {
+        when (val s = state) {
+            RecapUiState.Loading -> RecapLoading(selection, onClose)
+            RecapUiState.Failed -> RecapMessage(
+                selection = selection,
+                title = stringResource(R.string.recap_story_failed_title),
+                body = stringResource(R.string.recap_story_failed_body),
+                actionLabel = stringResource(R.string.recap_story_retry),
+                onAction = viewModel::load,
+                onClose = onClose,
+                onOpenPicker = { pickerOpen = true },
+            )
+            is RecapUiState.Ready -> if (!s.data.hasListening) {
+                val isAll = selection.period == RecapPeriod.ALL
+                RecapMessage(
+                    selection = selection,
+                    title = stringResource(R.string.recap_story_empty_title),
+                    body = if (isAll) stringResource(R.string.recap_story_empty_body_all)
+                    else stringResource(R.string.recap_story_empty_body, periodTitle(selection, s.data.startDate).lowercase()),
+                    actionLabel = if (isAll) null else stringResource(R.string.recap_story_try_all_time),
+                    onAction = { viewModel.select(RecapPeriod.ALL) },
+                    onClose = onClose,
+                    onOpenPicker = { pickerOpen = true },
+                )
+            } else {
+                key(s.data.selection) {
+                    RecapStories(
+                        data = s.data,
+                        artColors = artColors,
+                        paused = pickerOpen,
+                        onClose = onClose,
+                        onPlay = play,
+                        onOpenPicker = { pickerOpen = true },
                     )
                 }
             }
         }
     }
+
+    if (pickerOpen) {
+        RecapPeriodSheet(
+            selection = selection,
+            startDate = ready?.startDate,
+            canGoEarlier = ready?.canGoEarlier ?: false,
+            canGoLater = ready?.canGoLater ?: (selection.offset > 0),
+            onSelect = viewModel::select,
+            onEarlier = viewModel::earlier,
+            onLater = viewModel::later,
+            onDismiss = { pickerOpen = false },
+        )
+    }
 }
 
-private suspend fun shareLayer(context: Context, layer: GraphicsLayer, name: String, chooserTitle: String) {
+private tailrec fun Context.findRecapActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findRecapActivity()
+    else -> null
+}
+
+// ---------------------------------------------------------------- Stories
+
+@Composable
+private fun RecapStories(
+    data: RecapData,
+    artColors: Map<String, RecapArtColors>,
+    paused: Boolean,
+    onClose: () -> Unit,
+    onPlay: RecapPlay,
+    onOpenPicker: () -> Unit,
+) {
+    val pages = remember(data) { pagesFor(data) }
+    val pagerState = rememberPagerState { pages.size }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalLMusicHaptics.current
+    HapticPagerEffect(
+        pagerState = pagerState,
+        onSettledPage = { page, h -> if (page == pages.lastIndex) h.celebration() }
+    )
+
+    // ---- Auto-advance: one progress value for the settled page, paused while held, dragged or picking.
+    var holding by remember { mutableStateOf(false) }
+    val dismissOffset = remember { Animatable(0f) }
+    val dismissing by remember { derivedStateOf { dismissOffset.value > 1f } }
+    val progress = remember { Animatable(0f) }
+    var restartTick by remember { mutableIntStateOf(0) }
+    val progressKey = remember { intArrayOf(-1) }
+    val settled = pagerState.settledPage
+    val isPaused = paused || holding || dismissing
+
+    LaunchedEffect(settled, restartTick, isPaused) {
+        val keyValue = settled * 10_000 + restartTick
+        if (progressKey[0] != keyValue) {
+            progress.snapTo(0f)
+            progressKey[0] = keyValue
+        }
+        if (isPaused) return@LaunchedEffect
+        val remaining = ((1f - progress.value) * STORY_PAGE_MS).roundToInt().coerceAtLeast(1)
+        progress.animateTo(1f, tween(remaining, easing = LinearEasing))
+        if (settled < pages.lastIndex) pagerState.animateScrollToPage(settled + 1, animationSpec = tween(450))
+    }
+
+    fun step(delta: Int) {
+        val target = (pagerState.currentPage + delta).coerceIn(0, pages.lastIndex)
+        if (target == pagerState.currentPage) {
+            if (delta < 0) restartTick++
+            return
+        }
+        scope.launch { pagerState.animateScrollToPage(target, animationSpec = tween(400)) }
+    }
+
+    val density = LocalDensity.current
+    val dismissThreshold = with(density) { 140.dp.toPx() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (dismissOffset.value > dismissThreshold) onClose()
+                            else dismissOffset.animateTo(0f, spring())
+                        }
+                    },
+                    onDragCancel = { scope.launch { dismissOffset.animateTo(0f, spring()) } },
+                    onVerticalDrag = { change, dy ->
+                        change.consume()
+                        scope.launch { dismissOffset.snapTo((dismissOffset.value + dy).coerceAtLeast(0f)) }
+                    }
+                )
+            }
+            .graphicsLayer {
+                val pull = (dismissOffset.value / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                translationY = dismissOffset.value
+                scaleX = 1f - pull * 0.25f
+                scaleY = 1f - pull * 0.25f
+                alpha = 1f - pull * 0.6f
+                if (pull > 0f) {
+                    shape = YuyuShapes.xxl
+                    clip = true
+                }
+            }
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+            key = { pages[it].name },
+        ) { index ->
+            val page = pages[index]
+            val art = backgroundArt(page, data)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        // Cube-style turn between stories.
+                        val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
+                        val clamped = offset.coerceIn(-1f, 1f)
+                        cameraDistance = 14f * this.density
+                        transformOrigin = TransformOrigin(if (clamped > 0f) 1f else 0f, 0.5f)
+                        rotationY = -clamped * 35f
+                        alpha = 1f - clamped.absoluteValue * 0.35f
+                    }
+                    .pointerInput(pages.size) {
+                        detectTapGestures(
+                            onPress = {
+                                holding = true
+                                tryAwaitRelease()
+                                holding = false
+                            },
+                            onLongPress = { haptics.longPress() },
+                            onTap = { offset -> step(if (offset.x < size.width * 0.3f) -1 else 1) },
+                        )
+                    }
+            ) {
+                StoryBackground(page = page, art = art, colors = art?.let { artColors[it] })
+                val reveal = rememberReveal(pagerState, index)
+                RecapStoryPage(
+                    page = page,
+                    data = data,
+                    reveal = reveal,
+                    artColors = artColors,
+                    onPlay = onPlay,
+                    onReplay = {
+                        scope.launch {
+                            pagerState.scrollToPage(0)
+                            restartTick++
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(top = 72.dp, start = 24.dp, end = 24.dp, bottom = 20.dp),
+                )
+            }
+        }
+
+        StoryTopBar(
+            pageCount = pages.size,
+            pagerState = pagerState,
+            progress = { progress.value },
+            progressPage = { progressKey[0] / 10_000 },
+            selection = data.selection,
+            startDate = data.startDate,
+            showPaused = holding && !pagerState.isScrollInProgress,
+            onClose = onClose,
+            onOpenPicker = onOpenPicker,
+        )
+    }
+}
+
+/** 0 → 1 as a story becomes the settled page, so its content can rise in. */
+@Composable
+private fun rememberReveal(pagerState: PagerState, index: Int): () -> Float {
+    val reveal = remember { Animatable(0f) }
+    val isCurrent = pagerState.settledPage == index
+    LaunchedEffect(isCurrent) {
+        if (isCurrent) reveal.animateTo(1f, tween(900)) else reveal.snapTo(0f)
+    }
+    return { reveal.value }
+}
+
+@Composable
+private fun StoryTopBar(
+    pageCount: Int,
+    pagerState: PagerState,
+    progress: () -> Float,
+    progressPage: () -> Int,
+    selection: RecapSelection,
+    startDate: java.time.LocalDate,
+    showPaused: Boolean,
+    onClose: () -> Unit,
+    onOpenPicker: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+    ) {
+        // Segments are drawn, not composed, so the progress only redraws them.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .drawBehind {
+                    val gap = 4.dp.toPx()
+                    val segment = (size.width - gap * (pageCount - 1)) / pageCount
+                    val current = pagerState.currentPage
+                    val radius = CornerRadius(size.height / 2, size.height / 2)
+                    for (i in 0 until pageCount) {
+                        val x = i * (segment + gap)
+                        drawRoundRect(StoryText.copy(alpha = 0.3f), Offset(x, 0f), Size(segment, size.height), radius)
+                        val fill = when {
+                            i < current -> 1f
+                            i == current && progressPage() == current -> progress()
+                            else -> 0f
+                        }
+                        if (fill > 0f) drawRoundRect(StoryText, Offset(x, 0f), Size(segment * fill, size.height), radius)
+                    }
+                }
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                Modifier
+                    .clip(YuyuShapes.pill)
+                    .background(StoryText.copy(alpha = 0.16f))
+                    .clickable(onClick = onOpenPicker)
+                    .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(periodTitle(selection, startDate), style = YuyuType.label, color = StoryText, maxLines = 1)
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.recap_story_change_period), tint = StoryText, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            if (showPaused) {
+                Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.recap_story_paused), tint = StoryText, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            YuyuIconButton(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.recap_story_close),
+                onClick = onClose,
+                tint = StoryText
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Loading, empty and failed
+
+@Composable
+private fun RecapLoading(selection: RecapSelection, onClose: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "recapShimmer")
+    val shimmer by transition.animateFloat(
+        initialValue = 0.08f,
+        targetValue = 0.22f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "recapShimmerAlpha"
+    )
+    Box(Modifier.fillMaxSize().background(fallbackGradient(0))) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(3.dp).clip(YuyuShapes.pill).background(StoryText.copy(alpha = shimmer)))
+                Spacer(Modifier.width(8.dp))
+                YuyuIconButton(imageVector = Icons.Rounded.Close, contentDescription = stringResource(R.string.recap_story_close), onClick = onClose, tint = StoryText)
+            }
+            Spacer(Modifier.height(48.dp))
+            Box(Modifier.width(140.dp).height(14.dp).clip(YuyuShapes.pill).background(StoryText.copy(alpha = shimmer)))
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth(0.8f).height(40.dp).clip(YuyuShapes.md).background(StoryText.copy(alpha = shimmer)))
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth(0.55f).height(40.dp).clip(YuyuShapes.md).background(StoryText.copy(alpha = shimmer)))
+            Spacer(Modifier.height(32.dp))
+            Box(Modifier.fillMaxWidth().weight(1f).clip(YuyuShapes.xxl).background(StoryText.copy(alpha = shimmer * 0.7f)))
+            Spacer(Modifier.height(24.dp))
+            Text(
+                stringResource(R.string.recap_story_loading),
+                style = YuyuType.meta,
+                color = StoryMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecapMessage(
+    selection: RecapSelection,
+    title: String,
+    body: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
+    onClose: () -> Unit,
+    onOpenPicker: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Yuyu.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            YuyuIconButton(imageVector = Icons.Rounded.Close, contentDescription = stringResource(R.string.recap_story_close), onClick = onClose)
+        }
+        Spacer(Modifier.weight(1f))
+        YuyuEmptyState(title = title, body = body) {
+            YuyuButton(
+                text = stringResource(R.string.recap_story_change_period),
+                onClick = onOpenPicker,
+                style = YuyuButtonStyle.Secondary,
+                size = YuyuButtonSize.Small
+            )
+            if (actionLabel != null) {
+                YuyuButton(text = actionLabel, onClick = onAction, style = YuyuButtonStyle.Primary, size = YuyuButtonSize.Small)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+// ---------------------------------------------------------------- Period picker
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun RecapPeriodSheet(
+    selection: RecapSelection,
+    startDate: java.time.LocalDate?,
+    canGoEarlier: Boolean,
+    canGoLater: Boolean,
+    onSelect: (RecapPeriod) -> Unit,
+    onEarlier: () -> Unit,
+    onLater: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Yuyu.canvas) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.recap_story_picker_title), style = YuyuType.h3, color = Yuyu.text)
+                Text(stringResource(R.string.recap_story_picker_body), style = YuyuType.meta, color = Yuyu.textMuted)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RecapPeriod.entries.forEach { period ->
+                    YuyuChip(
+                        text = stringResource(kindLabel(period)),
+                        selected = selection.period == period,
+                        onClick = { onSelect(period) }
+                    )
+                }
+            }
+            if (selection.period != RecapPeriod.ALL) {
+                Row(
+                    Modifier.fillMaxWidth().clip(YuyuShapes.lg).background(Yuyu.muted).padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    YuyuIconButton(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = stringResource(R.string.recap_story_earlier),
+                        onClick = onEarlier,
+                        enabled = canGoEarlier
+                    )
+                    Text(
+                        if (startDate != null) periodTitle(selection, startDate) else "…",
+                        style = YuyuType.title,
+                        color = Yuyu.text,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    YuyuIconButton(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = stringResource(R.string.recap_story_later),
+                        onClick = onLater,
+                        enabled = canGoLater
+                    )
+                }
+            }
+            YuyuButton(
+                text = stringResource(R.string.recap_story_show_recap),
+                onClick = onDismiss,
+                style = YuyuButtonStyle.Primary,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+private fun kindLabel(period: RecapPeriod): Int = when (period) {
+    RecapPeriod.WEEK -> R.string.recap_story_kind_week
+    RecapPeriod.MONTH -> R.string.recap_story_kind_month
+    RecapPeriod.YEAR -> R.string.recap_story_kind_year
+    RecapPeriod.ALL -> R.string.recap_story_kind_all
+}
+
+// ---------------------------------------------------------------- Sharing
+
+/** Writes the recorded card to the cache and opens the share sheet (FileProvider `${applicationId}.provider`). */
+internal suspend fun shareRecapLayer(context: Context, layer: GraphicsLayer, name: String, chooserTitle: String, failedMessage: String) {
     runCatching {
         val bitmap = layer.toImageBitmap().asAndroidBitmap()
         val file = withContext(Dispatchers.IO) {
@@ -253,320 +656,8 @@ private suspend fun shareLayer(context: Context, layer: GraphicsLayer, name: Str
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.onFailure { Timber.w(it, "Recap: share failed") }
-}
-
-// ---------------------------------------------------------------- Cards
-
-private data class CardColors(val background: Color, val text: Color, val muted: Color)
-
-@Composable
-private fun colorsFor(page: RecapPage): CardColors = when (page) {
-    RecapPage.TIME, RecapPage.SUMMARY -> CardColors(Yuyu.accent, Yuyu.onAccent, Yuyu.onAccent.copy(alpha = 0.78f))
-    RecapPage.PLAYS, RecapPage.STREAK -> CardColors(Yuyu.tintLavender, Yuyu.text, Yuyu.textMuted)
-    RecapPage.TOP_SONG, RecapPage.TOP_ALBUM -> CardColors(Yuyu.ink, Yuyu.onInk, Yuyu.onInk.copy(alpha = 0.7f))
-    RecapPage.TOP_SONGS, RecapPage.SKIPS -> CardColors(Yuyu.tintPeach, Yuyu.text, Yuyu.textMuted)
-    RecapPage.TOP_ARTIST, RecapPage.DISCOVERY -> CardColors(Yuyu.tintMint, Yuyu.text, Yuyu.textMuted)
-    RecapPage.RHYTHM -> CardColors(Yuyu.muted, Yuyu.text, Yuyu.textMuted)
-    RecapPage.MOODS -> CardColors(Yuyu.tintLavender, Yuyu.text, Yuyu.textMuted)
-}
-
-@Composable
-private fun RecapCard(page: RecapPage, data: RecapData) {
-    val colors = colorsFor(page)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .clip(YuyuShapes.xxl)
-            .background(colors.background)
-            .padding(24.dp)
-    ) {
-        Text(periodLabel(data).uppercase(), style = YuyuType.overline, color = colors.muted)
-        Spacer(Modifier.height(16.dp))
-        Column(Modifier.weight(1f).fillMaxWidth()) {
-            when (page) {
-                RecapPage.TIME -> TimeCard(data, colors)
-                RecapPage.PLAYS -> PlaysCard(data, colors)
-                RecapPage.TOP_SONG -> TopSongCard(data, colors)
-                RecapPage.TOP_SONGS -> TopSongsCard(data, colors)
-                RecapPage.TOP_ARTIST -> TopArtistCard(data, colors)
-                RecapPage.TOP_ALBUM -> TopAlbumCard(data, colors)
-                RecapPage.RHYTHM -> RhythmCard(data, colors)
-                RecapPage.MOODS -> MoodsCard(data, colors)
-                RecapPage.STREAK -> StreakCard(data, colors)
-                RecapPage.DISCOVERY -> DiscoveryCard(data, colors)
-                RecapPage.SKIPS -> SkipsCard(data, colors)
-                RecapPage.SUMMARY -> SummaryCard(data, colors)
-            }
-        }
-        Text(stringResource(R.string.recap_watermark), style = YuyuType.caption, color = colors.muted)
-    }
-}
-
-@Composable
-private fun periodLabel(data: RecapData): String {
-    val formatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
-    val zone = ZoneId.systemDefault()
-    val start = Instant.ofEpochMilli(data.startMillis).atZone(zone).format(formatter)
-    val end = Instant.ofEpochMilli(data.endMillis).atZone(zone).format(formatter)
-    val name = stringResource(if (data.period == RecapPeriod.WEEK) R.string.recap_period_week else R.string.recap_period_month)
-    return "$name · $start – $end"
-}
-
-@Composable
-private fun BigNumber(text: String, color: Color, size: Int = 64) {
-    Text(text, style = YuyuType.display(size.sp), color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun Kicker(text: String, color: Color) {
-    Text(text, style = YuyuType.h3, color = color)
-}
-
-@Composable
-private fun Body(text: String, color: Color) {
-    Text(text, style = YuyuType.bodyLarge, color = color)
-}
-
-@Composable
-private fun ColumnScope.TimeCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_time_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    BigNumber(formatDuration(data.totalDurationMs), colors.text, 72)
-    Spacer(Modifier.height(8.dp))
-    val change = data.changePercent
-    Body(
-        when {
-            change == null -> stringResource(R.string.recap_time_first)
-            change > 0 -> stringResource(R.string.recap_time_up, change, previousLabel(data.period))
-            change < 0 -> stringResource(R.string.recap_time_down, abs(change), previousLabel(data.period))
-            else -> stringResource(R.string.recap_time_same, previousLabel(data.period))
-        },
-        colors.muted
-    )
-}
-
-@Composable
-private fun previousLabel(period: RecapPeriod): String =
-    stringResource(if (period == RecapPeriod.WEEK) R.string.recap_previous_week else R.string.recap_previous_month)
-
-@Composable
-private fun ColumnScope.PlaysCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_plays_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    BigNumber(data.plays.toString(), colors.text, 72)
-    Body(stringResource(R.string.recap_plays_label), colors.muted)
-    Spacer(Modifier.height(20.dp))
-    BigNumber(data.uniqueSongs.toString(), colors.text, 48)
-    Body(stringResource(R.string.recap_unique_label), colors.muted)
-}
-
-@Composable
-private fun ColumnScope.TopSongCard(data: RecapData, colors: CardColors) {
-    val song = data.topSongs.first()
-    Kicker(stringResource(R.string.recap_top_song_kicker), colors.text)
-    Spacer(Modifier.height(20.dp))
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight)
-        YuyuArt(model = song.albumArtUri, title = song.title, size = side, shape = YuyuShapes.xl)
-    }
-    Spacer(Modifier.height(20.dp))
-    Text(song.title, style = YuyuType.h2, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    Text(song.artist, style = YuyuType.title, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Spacer(Modifier.height(6.dp))
-    Body(stringResource(R.string.recap_song_stat, song.playCount, formatDuration(song.totalDurationMs)), colors.muted)
-}
-
-@Composable
-private fun RankRow(rank: Int, title: String, subtitle: String, art: String?, artKey: String, colors: CardColors) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text(rank.toString(), style = YuyuType.h2, color = colors.text, modifier = Modifier.width(26.dp))
-        YuyuArt(model = art, title = artKey, size = 52.dp, shape = YuyuShapes.md)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = YuyuType.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = YuyuType.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.TopSongsCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_top_songs_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    data.topSongs.forEachIndexed { index, song ->
-        RankRow(index + 1, song.title, song.artist, song.albumArtUri, song.title, colors)
-    }
-    Spacer(Modifier.weight(1f))
-}
-
-@Composable
-private fun ColumnScope.TopArtistCard(data: RecapData, colors: CardColors) {
-    val top = data.topArtists.first()
-    Kicker(stringResource(R.string.recap_top_artist_kicker), colors.text)
-    Spacer(Modifier.height(16.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        YuyuArt(model = data.topArtistArt, title = top.artist, size = 96.dp, shape = androidx.compose.foundation.shape.CircleShape)
-        Column(Modifier.weight(1f)) {
-            Text(top.artist, style = YuyuType.h1, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(R.string.recap_artist_stat, top.playCount, formatDuration(top.totalDurationMs)), style = YuyuType.meta, color = colors.muted)
-        }
-    }
-    Spacer(Modifier.weight(1f))
-    if (data.topArtists.size > 1) {
-        Text(stringResource(R.string.recap_top_artists_label).uppercase(), style = YuyuType.overline, color = colors.muted)
-        Spacer(Modifier.height(4.dp))
-        data.topArtists.forEachIndexed { index, artist ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text((index + 1).toString(), style = YuyuType.h3, color = colors.text, modifier = Modifier.width(28.dp))
-                Text(artist.artist, style = YuyuType.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(formatDuration(artist.totalDurationMs), style = YuyuType.meta, color = colors.muted)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.TopAlbumCard(data: RecapData, colors: CardColors) {
-    val album = data.topAlbum ?: return
-    Kicker(stringResource(R.string.recap_top_album_kicker), colors.text)
-    Spacer(Modifier.height(20.dp))
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight)
-        YuyuArt(model = album.albumArtUri, title = album.album, size = side, shape = YuyuShapes.xl)
-    }
-    Spacer(Modifier.height(20.dp))
-    Text(album.album, style = YuyuType.h2, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    Body(stringResource(R.string.recap_album_stat, album.uniqueSongs, formatDuration(album.totalDurationMs)), colors.muted)
-}
-
-@Composable
-private fun ColumnScope.RhythmCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_rhythm_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    data.busiestDay?.let { day ->
-        Text(stringResource(R.string.recap_busiest_day).uppercase(), style = YuyuType.overline, color = colors.muted)
-        BigNumber(day.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())), colors.text, 48)
-        Body(
-            stringResource(R.string.recap_busiest_day_stat, day.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())), formatDuration(data.busiestDayDurationMs)),
-            colors.muted
-        )
-        Spacer(Modifier.height(24.dp))
-    }
-    data.peakHour?.let { hour ->
-        Text(stringResource(R.string.recap_peak_time).uppercase(), style = YuyuType.overline, color = colors.muted)
-        BigNumber(stringResource(partOfDay(hour)), colors.text, 48)
-        Body(stringResource(R.string.recap_peak_hour, formatHour(hour)), colors.muted)
-    }
-    Spacer(Modifier.weight(1f))
-}
-
-private fun partOfDay(hour: Int): Int = when (hour) {
-    in 5..11 -> R.string.recap_mornings
-    in 12..16 -> R.string.recap_afternoons
-    in 17..21 -> R.string.recap_evenings
-    else -> R.string.recap_late_nights
-}
-
-private fun formatHour(hour: Int): String {
-    val h = hour % 12
-    return "${if (h == 0) 12 else h} ${if (hour < 12) "AM" else "PM"}"
-}
-
-@Composable
-private fun ColumnScope.StreakCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_streak_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    BigNumber(data.longestStreakDays.toString(), colors.text, 96)
-    Body(
-        androidx.compose.ui.res.pluralStringResource(R.plurals.recap_streak_days, data.longestStreakDays, data.longestStreakDays),
-        colors.muted
-    )
-    Spacer(Modifier.height(12.dp))
-    Body(stringResource(R.string.recap_active_days, data.activeDays, data.period.days.toInt()), colors.muted)
-}
-
-@Composable
-private fun ColumnScope.DiscoveryCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_discovery_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    BigNumber(data.newSongCount.toString(), colors.text, 72)
-    Body(stringResource(R.string.recap_new_songs), colors.muted)
-    Spacer(Modifier.height(20.dp))
-    BigNumber(data.newArtistCount.toString(), colors.text, 48)
-    Body(stringResource(R.string.recap_new_artists), colors.muted)
-}
-
-@Composable
-private fun ColumnScope.MoodsCard(data: RecapData, colors: CardColors) {
-    val moods = data.moods.orEmpty().entries.sortedByDescending { it.value }.take(5)
-    Kicker("Your moods", colors.text)
-    Spacer(Modifier.weight(1f))
-    moods.firstOrNull()?.let { top ->
-        BigNumber(top.key, colors.text, 56)
-        Body("${(top.value * 100).roundToInt()}% of your listening", colors.muted)
-    }
-    Spacer(Modifier.height(20.dp))
-    moods.drop(1).forEach { (mood, share) ->
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text(mood, style = YuyuType.title, color = colors.text, modifier = Modifier.weight(1f))
-            Text("${(share * 100).roundToInt()}%", style = YuyuType.title, color = colors.muted)
-        }
-    }
-    data.genres?.takeIf { it.isNotEmpty() }?.let { genres ->
-        Spacer(Modifier.height(16.dp))
-        Body("Sounds like: " + genres.take(3).joinToString(", "), colors.muted)
-    }
-}
-
-@Composable
-private fun ColumnScope.SkipsCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(R.string.recap_skips_kicker), colors.text)
-    Spacer(Modifier.weight(1f))
-    BigNumber("${(data.skipRate * 100).roundToInt()}%", colors.text, 96)
-    Body(stringResource(R.string.recap_skip_stat, data.skipCount, data.startedCount), colors.muted)
-    Spacer(Modifier.height(12.dp))
-    Body(
-        stringResource(if (data.skipRate < 0.2f) R.string.recap_skip_low else if (data.skipRate < 0.45f) R.string.recap_skip_mid else R.string.recap_skip_high),
-        colors.muted
-    )
-}
-
-@Composable
-private fun ColumnScope.SummaryCard(data: RecapData, colors: CardColors) {
-    Kicker(stringResource(if (data.period == RecapPeriod.WEEK) R.string.recap_summary_week else R.string.recap_summary_month), colors.text)
-    Spacer(Modifier.weight(1f))
-    val rows = listOfNotNull(
-        stringResource(R.string.recap_sum_time) to formatDuration(data.totalDurationMs),
-        stringResource(R.string.recap_sum_plays) to data.plays.toString(),
-        stringResource(R.string.recap_sum_songs) to data.uniqueSongs.toString(),
-        data.topSongs.firstOrNull()?.let { stringResource(R.string.recap_sum_top_song) to it.title },
-        data.topArtists.firstOrNull()?.let { stringResource(R.string.recap_sum_top_artist) to it.artist },
-        data.topAlbum?.let { stringResource(R.string.recap_sum_top_album) to it.album },
-        stringResource(R.string.recap_sum_streak) to androidx.compose.ui.res.pluralStringResource(R.plurals.recap_streak_days, data.longestStreakDays, data.longestStreakDays),
-        stringResource(R.string.recap_sum_new) to data.newSongCount.toString(),
-    )
-    rows.forEach { (label, value) ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = YuyuType.meta, color = colors.muted, modifier = Modifier.weight(0.45f))
-            Text(value, style = YuyuType.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.55f))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.muted.copy(alpha = 0.25f)))
-    }
-    Spacer(Modifier.weight(1f))
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalMinutes = ms / 60_000
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    return when {
-        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h"
-        totalMinutes > 0 -> "${minutes}m"
-        else -> "${ms / 1000}s"
+    }.onFailure {
+        Timber.w(it, "Recap: share failed")
+        Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()
     }
 }

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recap ("Wrapped"-style stories). English only. -->
+<resources>
+    <!-- Entry card on the Stats screen -->
+    <string name="recap_story_entry_overline">Recap</string>
+    <string name="recap_story_entry_title">Your listening, wrapped</string>
+    <string name="recap_story_entry_body">Stories of your top songs, artists and habits, ready to share.</string>
+
+    <!-- Periods -->
+    <string name="recap_story_kind_week">Week</string>
+    <string name="recap_story_kind_month">Month</string>
+    <string name="recap_story_kind_year">Year</string>
+    <string name="recap_story_kind_all">All time</string>
+    <string name="recap_story_this_week">This week</string>
+    <string name="recap_story_last_week">Last week</string>
+    <string name="recap_story_week_of">Week of %1$s</string>
+    <string name="recap_story_this_month">This month</string>
+    <string name="recap_story_this_year">This year</string>
+    <string name="recap_story_all_time">All time</string>
+    <string name="recap_story_prev_week">the week before</string>
+    <string name="recap_story_prev_month">the month before</string>
+    <string name="recap_story_prev_year">the year before</string>
+    <string name="recap_story_picker_title">Choose a recap</string>
+    <string name="recap_story_picker_body">Step back through your weeks, months and years.</string>
+    <string name="recap_story_earlier">Earlier period</string>
+    <string name="recap_story_later">Later period</string>
+    <string name="recap_story_change_period">Change period</string>
+    <string name="recap_story_show_recap">Show recap</string>
+
+    <!-- States -->
+    <string name="recap_story_loading">Building your recap…</string>
+    <string name="recap_story_empty_title">Nothing to recap here</string>
+    <string name="recap_story_empty_body">No listening in %1$s yet. Try a longer period, or play some music and come back.</string>
+    <string name="recap_story_empty_body_all">Play some music and your recap will appear here.</string>
+    <string name="recap_story_try_all_time">Show all time</string>
+    <string name="recap_story_failed_title">Couldn\'t build your recap</string>
+    <string name="recap_story_failed_body">Something went wrong reading your listening history. Try again in a moment.</string>
+    <string name="recap_story_retry">Try again</string>
+
+    <!-- Story controls -->
+    <string name="recap_story_close">Close recap</string>
+    <string name="recap_story_paused">Paused</string>
+    <string name="recap_story_share">Share</string>
+    <string name="recap_story_share_card">Share card</string>
+    <string name="recap_story_share_chooser">Share your recap</string>
+    <string name="recap_story_share_failed">Couldn\'t share the card</string>
+    <string name="recap_story_watermark">LMusic Recap</string>
+    <string name="recap_story_play_it">Play it</string>
+    <string name="recap_story_play_top">Play top songs</string>
+    <string name="recap_story_play_discoveries">Play new finds</string>
+    <string name="recap_story_watch_again">Watch again</string>
+    <string name="recap_story_queue_name">Recap top songs</string>
+    <string name="recap_story_queue_discoveries">Recap new finds</string>
+
+    <!-- Intro -->
+    <string name="recap_story_intro_week">Your week in music</string>
+    <string name="recap_story_intro_month">Your month in music</string>
+    <string name="recap_story_intro_year">Your year in music</string>
+    <string name="recap_story_intro_all">Your music, all time</string>
+    <string name="recap_story_intro_hint">Tap to continue · hold to pause</string>
+    <string name="recap_story_intro_low_data">Just getting started. Listen a little more for a fuller recap.</string>
+
+    <!-- Minutes -->
+    <string name="recap_story_minutes_kicker">You listened for</string>
+    <plurals name="recap_story_minutes_unit">
+        <item quantity="one">minute</item>
+        <item quantity="other">minutes</item>
+    </plurals>
+    <string name="recap_story_minutes_hours">That\'s about %1$s</string>
+    <string name="recap_story_change_up">%1$d%% more than %2$s</string>
+    <string name="recap_story_change_down">%1$d%% less than %2$s</string>
+    <string name="recap_story_change_same">About the same as %1$s</string>
+    <string name="recap_story_change_none">Nothing to compare with yet. This is your baseline.</string>
+    <plurals name="recap_story_plays_count">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <plurals name="recap_story_songs_count">
+        <item quantity="one">%1$s song</item>
+        <item quantity="other">%1$s songs</item>
+    </plurals>
+    <plurals name="recap_story_artists_count">
+        <item quantity="one">%1$s artist</item>
+        <item quantity="other">%1$s artists</item>
+    </plurals>
+
+    <!-- Songs, artists, albums -->
+    <string name="recap_story_top_song_kicker">Your top song</string>
+    <string name="recap_story_top_songs_kicker">Your top songs</string>
+    <string name="recap_story_top_artist_kicker">Your top artist</string>
+    <string name="recap_story_top_artists_kicker">Your top artists</string>
+    <string name="recap_story_top_album_kicker">Your top album</string>
+    <string name="recap_story_stat_pair">%1$s · %2$s</string>
+    <string name="recap_story_artist_share">%1$d%% of your listening time</string>
+
+    <!-- Genres and moods -->
+    <string name="recap_story_genres_kicker">Your top genres</string>
+    <string name="recap_story_genres_body">The sounds that filled your days.</string>
+    <string name="recap_story_moods_kicker">Your moods</string>
+    <string name="recap_story_percent">%1$d%%</string>
+
+    <!-- Personality and time of day -->
+    <string name="recap_story_personality_kicker">Your listening personality</string>
+    <string name="recap_story_time_kicker">When you listen</string>
+    <string name="recap_story_morning">Morning</string>
+    <string name="recap_story_afternoon">Afternoon</string>
+    <string name="recap_story_evening">Evening</string>
+    <string name="recap_story_night">Night</string>
+    <string name="recap_story_peak_hour">Your peak hour was around %1$s.</string>
+    <string name="recap_story_personality_explorer">The Explorer</string>
+    <string name="recap_story_personality_explorer_body">More than half of what you played was new to you.</string>
+    <string name="recap_story_personality_superfan">The Superfan</string>
+    <string name="recap_story_personality_superfan_body">One artist took a big share of your time.</string>
+    <string name="recap_story_personality_repeater">The Repeater</string>
+    <string name="recap_story_personality_repeater_body">When you love a song, you play it again. And again.</string>
+    <string name="recap_story_personality_early_bird">The Early Bird</string>
+    <string name="recap_story_personality_early_bird_body">Most of your listening happened in the morning.</string>
+    <string name="recap_story_personality_daydreamer">The Daydreamer</string>
+    <string name="recap_story_personality_daydreamer_body">Afternoons were your soundtrack time.</string>
+    <string name="recap_story_personality_sunset">The Sunset Listener</string>
+    <string name="recap_story_personality_sunset_body">Evenings were when the music came on.</string>
+    <string name="recap_story_personality_night_owl">The Night Owl</string>
+    <string name="recap_story_personality_night_owl_body">Late nights were when you pressed play.</string>
+    <string name="recap_story_personality_all_rounder">The All-Rounder</string>
+    <string name="recap_story_personality_all_rounder_body">Morning, noon or night, the music was always on.</string>
+
+    <!-- Streak -->
+    <string name="recap_story_streak_kicker">Your longest streak</string>
+    <plurals name="recap_story_days_unit">
+        <item quantity="one">day in a row</item>
+        <item quantity="other">days in a row</item>
+    </plurals>
+    <plurals name="recap_story_days_count">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="recap_story_date_range">%1$s – %2$s</string>
+    <string name="recap_story_active_days">You listened on %1$d of %2$d days.</string>
+    <plurals name="recap_story_current_streak">
+        <item quantity="one">You\'re on a %1$d-day streak right now.</item>
+        <item quantity="other">You\'re on a %1$d-day streak right now. Keep it going.</item>
+    </plurals>
+
+    <!-- Discoveries -->
+    <string name="recap_story_discoveries_kicker">New discoveries</string>
+    <plurals name="recap_story_new_songs_unit">
+        <item quantity="one">song played for the first time</item>
+        <item quantity="other">songs played for the first time</item>
+    </plurals>
+    <plurals name="recap_story_new_artists">
+        <item quantity="one">and %1$d artist new to you</item>
+        <item quantity="other">and %1$d artists new to you</item>
+    </plurals>
+    <string name="recap_story_best_new_find">Best new finds</string>
+
+    <!-- Skips -->
+    <string name="recap_story_skips_kicker">Most skipped</string>
+    <string name="recap_story_skips_body">Not every song gets a full listen.</string>
+    <plurals name="recap_story_skip_count">
+        <item quantity="one">%1$d skip</item>
+        <item quantity="other">%1$d skips</item>
+    </plurals>
+    <string name="recap_story_skip_rate">You skipped %1$d%% of the songs you started.</string>
+    <string name="recap_story_skip_low">You let songs play. Good picks.</string>
+    <string name="recap_story_skip_mid">A little picky. Fair enough.</string>
+    <string name="recap_story_skip_high">Always hunting for the right song.</string>
+
+    <!-- Sources -->
+    <string name="recap_story_sources_kicker">Where your music came from</string>
+    <string name="recap_story_source_local">On your phone</string>
+    <string name="recap_story_source_youtube">YouTube Music</string>
+    <string name="recap_story_source_jiosaavn">JioSaavn</string>
+    <string name="recap_story_source_other">Other sources</string>
+
+    <!-- Summary -->
+    <string name="recap_story_summary_week">My week on LMusic</string>
+    <string name="recap_story_summary_month">My month on LMusic</string>
+    <string name="recap_story_summary_year">My year on LMusic</string>
+    <string name="recap_story_summary_all">My LMusic, all time</string>
+    <string name="recap_story_sum_minutes">Minutes listened</string>
+    <string name="recap_story_sum_top_songs">Top songs</string>
+    <string name="recap_story_sum_top_artists">Top artists</string>
+    <string name="recap_story_sum_top_genre">Top genre</string>
+    <string name="recap_story_sum_streak">Longest streak</string>
+    <string name="recap_story_sum_personality">Personality</string>
+
+    <!-- Durations -->
+    <string name="recap_story_duration_hm">%1$dh %2$dm</string>
+    <string name="recap_story_duration_h">%1$dh</string>
+    <string name="recap_story_duration_m">%1$dm</string>
+    <string name="recap_story_duration_s">%1$ds</string>
+    <plurals name="recap_story_hours">
+        <item quantity="one">%1$s hour</item>
+        <item quantity="other">%1$s hours</item>
+    </plurals>
+</resources>
