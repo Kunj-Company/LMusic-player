@@ -5,7 +5,6 @@ package com.twilighty.lmusic.presentation.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,11 +60,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -75,6 +73,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,7 +85,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,7 +112,7 @@ import com.twilighty.lmusic.presentation.components.CollapsibleCommonTopBar
 import com.twilighty.lmusic.presentation.components.ExpressiveTopBarContent
 import com.twilighty.lmusic.presentation.components.MiniPlayerHeight
 import com.twilighty.lmusic.presentation.components.SmartImage
-import com.twilighty.lmusic.presentation.screens.TabAnimation
+import com.twilighty.lmusic.presentation.components.rememberSmartImageTargetSize
 import com.twilighty.lmusic.presentation.viewmodel.StatsViewModel
 import com.twilighty.lmusic.utils.formatListeningDurationCompact
 import com.twilighty.lmusic.utils.formatListeningDurationLong
@@ -219,6 +217,10 @@ fun StatsScreen(
     }
     var selectedTimelineMetric by rememberSaveable { mutableStateOf(TimelineMetric.ListeningTime) }
     var selectedCategoryDimension by rememberSaveable { mutableStateOf(CategoryDimension.Song) }
+    // Whether the "All songs" card lists every song. Held here because the card is now a run of
+    // lazy items in the list below, not one composable.
+    val statSongs = summary?.songs.orEmpty()
+    var showAllStatSongs by rememberSaveable(statSongs) { mutableStateOf(statSongs.size <= SONG_STATS_COLLAPSED_ROWS) }
     val pullToRefreshState = rememberPullToRefreshState()
     var isPullRefreshAnimating by remember { mutableStateOf(false) }
     var isPullRefreshMinDelayActive by remember { mutableStateOf(false) }
@@ -290,16 +292,20 @@ fun StatsScreen(
                     contentPadding = PaddingValues(
                         top = yuyuHeaderHeight + 12.dp,
                         bottom = (if (showBackButton) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else bottomInset) + MiniPlayerHeight + 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(24.dp)
+                    )
+                    // No item spacing: each section adds its own 24 dp below (StatsSectionItem), so
+                    // the "All songs" card can be split into lazy rows that touch each other.
                 ) {
-                    item(key = "hero_section") {
+                    item(key = "hero_section", contentType = "hero_section") {
+                        StatsSectionItem {
                         StatsHeroSection(
                             summary = summary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item(key = "lmusic_recap") {
+                    item(key = "lmusic_recap", contentType = "lmusic_recap") {
+                        StatsSectionItem {
                         com.twilighty.lmusic.presentation.recap.RecapEntryCard(
                             onOpen = { period ->
                                 navController.navigate(
@@ -308,70 +314,86 @@ fun StatsScreen(
                             },
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item(key = "lmusic_insights") {
+                    item(key = "lmusic_insights", contentType = "lmusic_insights") {
+                        StatsSectionItem {
                         com.twilighty.lmusic.presentation.stats.LMusicInsightsCard(
                             summary = summary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
                     if (smartEnabled) {
-                        item(key = "smart_insights") {
+                        item(key = "smart_insights", contentType = "smart_insights") {
+                            StatsSectionItem {
                             com.twilighty.lmusic.presentation.smart.SmartInsightsCard(
                                 range = summary?.range ?: uiState.selectedRange,
                                 refreshKey = summary,
                                 viewModel = smartInsightsViewModel,
                                 modifier = Modifier.padding(horizontal = 20.dp)
                             )
+                            }
                         }
                     }
-                    item {
+                    item(key = "listening_timeline", contentType = "listening_timeline") {
+                        StatsSectionItem {
                         ListeningTimelineSection(
                             summary = summary,
                             selectedMetric = selectedTimelineMetric,
                             onMetricSelected = { selectedTimelineMetric = it },
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item {
+                    item(key = "category_metrics", contentType = "category_metrics") {
+                        StatsSectionItem {
                         CategoryMetricsSection(
                             summary = summary,
                             selectedDimension = selectedCategoryDimension,
                             onDimensionSelected = { selectedCategoryDimension = it },
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
 
-                    item {
+                    item(key = "listening_habits", contentType = "listening_habits") {
+                        StatsSectionItem {
                         ListeningHabitsCard(
                             summary = summary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item {
+                    item(key = "top_artists", contentType = "top_artists") {
+                        StatsSectionItem {
                         TopArtistsCard(
                             summary = summary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item {
+                    item(key = "top_albums", contentType = "top_albums") {
+                        StatsSectionItem {
                         TopAlbumsCard(
                             summary = summary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item {
+                    item(key = "track_concentration", contentType = "track_concentration") {
+                        StatsSectionItem {
                         TrackConcentrationCard(
                             summary = summary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
+                        }
                     }
-                    item {
-                        SongStatsCard(
-                            summary = summary,
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                    }
+                    songStatsItems(
+                        songs = statSongs,
+                        showAll = showAllStatSongs,
+                        onToggleShowAll = { showAllStatSongs = !showAllStatSongs }
+                    )
                 }
             }
 
@@ -578,188 +600,6 @@ private fun StatsEmptyState(
     }
 }
 
-
-@Composable
-private fun SummaryPill(
-    label: String,
-    value: String
-) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f))
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-private fun SummaryHeroTile(
-    title: String,
-    value: String,
-    supporting: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
-                    )
-                )
-            )
-            .padding(horizontal = 24.dp, vertical = 20.dp)
-            .widthIn(min = 160.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryProgressRow(
-    title: String,
-    label: String?,
-    supporting: String,
-    progress: Float,
-    modifier: Modifier = Modifier
-) {
-    val displayLabel = label ?: stringResource(R.string.presentation_batch_g_stats_em_dash)
-    val progressValue = progress.coerceIn(0f, 1f)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.9f))
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = displayLabel,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        LinearWavyProgressIndicator(
-            progress = { progressValue },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(50)),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
-        Text(
-            text = supporting,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun RangeTabsHeader(
-    ranges: List<StatsTimeRange>,
-    selected: StatsTimeRange,
-    onRangeSelected: (StatsTimeRange) -> Unit,
-    indicatorSpacing: Dp,
-    showIndicator: Boolean = false,
-    customRangeLabel: String? = null,
-    modifier: Modifier = Modifier
-) {
-    val selectedIndex = remember(ranges, selected) { ranges.indexOf(selected).coerceAtLeast(0) }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .zIndex(1f),
-        color = Color.Transparent,
-        //shadowElevation = 6.dp
-    ) {
-        PrimaryScrollableTabRow(
-            modifier = if (indicatorSpacing > 0.dp) Modifier.padding(bottom = indicatorSpacing) else Modifier,
-            selectedTabIndex = selectedIndex,
-            edgePadding = 12.dp,
-            divider = {},
-            containerColor = Color.Transparent,
-            indicator = {
-                if (showIndicator) {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(
-                            selectedTabIndex = selectedIndex,
-                            matchContentSize = true
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        height = 3.dp
-                    )
-                }
-            }
-        ) {
-            ranges.forEachIndexed { index, range ->
-                TabAnimation(
-                    index = index,
-                    selectedIndex = selectedIndex,
-                    onClick = { onRangeSelected(range) },
-                    selectedColor = MaterialTheme.colorScheme.primary,
-                    onSelectedColor = MaterialTheme.colorScheme.onPrimary,
-                    unselectedColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    onUnselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = stringResource(range.displayNameRes())
-                ) {
-                    val tabLabel = if (range == StatsTimeRange.CUSTOM && customRangeLabel != null && index == selectedIndex) {
-                        customRangeLabel
-                    } else {
-                        stringResource(range.displayNameRes())
-                    }
-                    Text(
-                        text = tabLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (index == selectedIndex) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun ListeningHabitsCard(
@@ -1770,6 +1610,9 @@ private fun timelineSupportingCopy(
     return stringResource(selectedMetric.descriptionRes) + " " + rangeCopy
 }
 
+// Compiled once: this ran for every timeline bar on every recomposition.
+private val TimelineHourLabelRegex = Regex("(?i)^(\\d{1,2})(am|pm)$")
+
 private fun formatTimelineLabelForRange(
     rawLabel: String,
     range: StatsTimeRange,
@@ -1779,7 +1622,7 @@ private fun formatTimelineLabelForRange(
     if (label.isBlank()) return blankLabel
     return when (range) {
         StatsTimeRange.DAY -> {
-            val match = Regex("(?i)^(\\d{1,2})(am|pm)$").matchEntire(label)
+            val match = TimelineHourLabelRegex.matchEntire(label)
             if (match != null) {
                 "${match.groupValues[1]} ${match.groupValues[2].uppercase(Locale.US)}"
             } else {
@@ -2049,6 +1892,7 @@ private fun TopAlbumsCard(
                                 SmartImage(
                                     model = albumSummary.albumArtUri,
                                     contentDescription = albumSummary.album,
+                                    targetSize = rememberSmartImageTargetSize(56.dp),
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(RoundedCornerShape(16.dp)),
@@ -2098,31 +1942,39 @@ private fun TopAlbumsCard(
     }
 }
 
-@Composable
-private fun SongStatsCard(
-    summary: PlaybackStatsRepository.PlaybackStatsSummary?,
-    modifier: Modifier = Modifier
-) {
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val contentColor = MaterialTheme.colorScheme.onSurface
-    val supportingColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            val songs = summary?.songs.orEmpty()
-            var showAll by rememberSaveable(songs) { mutableStateOf(songs.size <= 8) }
-            val displayedSongs = remember(songs, showAll) {
-                if (showAll || songs.size <= 8) songs else songs.take(8)
-            }
-            val maxDuration = songs.maxOfOrNull { it.totalDurationMs }?.coerceAtLeast(1L) ?: 1L
-            val positions = remember(songs) { songs.mapIndexed { index, song -> song.songId to index }.toMap() }
+/** The gap below each section of the stats list. */
+private val StatsSectionSpacing = 24.dp
 
+/**
+ * One section of the stats list with the gap below it. The gap is part of the item (and is kept
+ * for a section that shows nothing, as list spacing did) because the list has no item spacing.
+ */
+@Composable
+private fun StatsSectionItem(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.padding(bottom = StatsSectionSpacing)) {
+        content()
+    }
+}
+
+/** Rows of the "All songs" card shown before "Show all" is tapped. */
+private const val SONG_STATS_COLLAPSED_ROWS = 8
+
+/**
+ * The "All songs" card as separate lazy items (header, one item per song, the show-all button), so
+ * an expanded list of hundreds of songs only composes the rows on screen. Each item draws its own
+ * slice of the card's background; together they look like the single card this used to be.
+ */
+private fun LazyListScope.songStatsItems(
+    songs: List<PlaybackStatsRepository.SongPlaybackSummary>,
+    showAll: Boolean,
+    onToggleShowAll: () -> Unit
+) {
+    val canExpand = songs.size > SONG_STATS_COLLAPSED_ROWS
+    val displayedCount = if (showAll || !canExpand) songs.size else SONG_STATS_COLLAPSED_ROWS
+    val maxDuration = songs.maxOfOrNull { it.totalDurationMs }?.coerceAtLeast(1L) ?: 1L
+
+    item(key = "song_stats_header", contentType = "song_stats_header") {
+        SongStatsCardSlice(isTop = true, isBottom = false, bottomGap = 16.dp) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -2130,138 +1982,214 @@ private fun SongStatsCard(
                     text = stringResource(R.string.presentation_batch_g_stats_tracks_in_range_title),
                     style = MaterialTheme.typography.titleLargeEmphasized,
                     fontWeight = FontWeight.SemiBold,
-                    color = contentColor
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = stringResource(R.string.presentation_batch_g_stats_tracks_in_range_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = supportingColor
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
 
-            if (songs.isEmpty()) {
+    if (songs.isEmpty()) {
+        item(key = "song_stats_empty", contentType = "song_stats_empty") {
+            SongStatsCardSlice(isTop = false, isBottom = true, bottomGap = 18.dp) {
                 StatsEmptyState(
                     icon = Icons.Outlined.MusicNote,
                     title = stringResource(R.string.presentation_batch_g_stats_empty_no_tracks_title),
                     subtitle = stringResource(R.string.presentation_batch_g_stats_empty_no_tracks_subtitle)
                 )
-            } else {
-                Column(
-                    modifier = Modifier.animateContentSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    displayedSongs.forEach { songSummary ->
-                        val position = positions[songSummary.songId] ?: songs.indexOf(songSummary)
-                        val accentColor = when {
-                            position == 0 -> MaterialTheme.colorScheme.primary
-                            position < 3 -> MaterialTheme.colorScheme.secondary
-                            else -> MaterialTheme.colorScheme.tertiary
-                        }
-                        val accentOnColor = when {
-                            position == 0 -> MaterialTheme.colorScheme.onPrimary
-                            position < 3 -> MaterialTheme.colorScheme.onSecondary
-                            else -> MaterialTheme.colorScheme.onTertiary
-                        }
-                        val rowContainerColor = when {
-                            position == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                            position < 3 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
-                            else -> MaterialTheme.colorScheme.surfaceContainerLow
-                        }
+            }
+        }
+        return
+    }
 
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = rowContainerColor
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    CategoryRankBadge(
-                                        rank = position + 1,
-                                        accentColor = accentColor,
-                                        accentOnColor = accentOnColor,
-                                        highlighted = position == 0
-                                    )
-                                    SmartImage(
-                                        model = songSummary.albumArtUri,
-                                        contentDescription = songSummary.title,
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(14.dp)),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = songSummary.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = contentColor
-                                        )
-                                        Text(
-                                            text = songSummary.artist,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = supportingColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                R.string.presentation_batch_g_stats_n_plays,
-                                                songSummary.playCount
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = supportingColor
-                                        )
-                                    }
-                                    Text(
-                                        text = formatListeningDurationCompact(songSummary.totalDurationMs),
-                                        style = rememberStatsMetricValueStyle(compact = true),
-                                        color = contentColor
-                                    )
-                                }
+    items(
+        count = displayedCount,
+        key = { index -> "song_stats_row_${songs[index].songId}" },
+        contentType = { "song_stats_row" }
+    ) { position ->
+        val isLastRow = position == displayedCount - 1
+        SongStatsCardSlice(
+            isTop = false,
+            isBottom = isLastRow && !canExpand,
+            bottomGap = when {
+                !isLastRow -> 12.dp
+                canExpand -> 16.dp
+                else -> 18.dp
+            },
+            modifier = Modifier.animateItem()
+        ) {
+            SongStatsRow(
+                songSummary = songs[position],
+                position = position,
+                maxDuration = maxDuration
+            )
+        }
+    }
 
-                                LinearProgressIndicator(
-                                    progress = { (songSummary.totalDurationMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(7.dp)
-                                        .clip(CircleShape),
-                                    color = accentColor,
-                                    trackColor = supportingColor.copy(alpha = 0.20f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (songs.size > 8) {
-                    TextButton(
-                        onClick = { showAll = !showAll },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
-                            .clip(RoundedCornerShape(16.dp))
-                    ) {
-                        Text(
-                            text = if (showAll) {
-                                stringResource(R.string.presentation_batch_g_stats_collapse_tracks)
-                            } else {
-                                stringResource(R.string.presentation_batch_g_stats_show_all_tracks)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+    if (canExpand) {
+        item(key = "song_stats_toggle", contentType = "song_stats_toggle") {
+            SongStatsCardSlice(
+                isTop = false,
+                isBottom = true,
+                bottomGap = 18.dp,
+                modifier = Modifier.animateItem()
+            ) {
+                TextButton(
+                    onClick = onToggleShowAll,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
                         )
-                    }
+                        .clip(RoundedCornerShape(16.dp))
+                ) {
+                    Text(
+                        text = if (showAll) {
+                            stringResource(R.string.presentation_batch_g_stats_collapse_tracks)
+                        } else {
+                            stringResource(R.string.presentation_batch_g_stats_show_all_tracks)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
+        }
+    }
+}
+
+/**
+ * One horizontal slice of the "All songs" card: the card colour, the card's 20 dp side padding and
+ * its 28 dp corners on the first and last slice. [bottomGap] is the space the card had below this
+ * part of its content.
+ */
+@Composable
+private fun SongStatsCardSlice(
+    isTop: Boolean,
+    isBottom: Boolean,
+    bottomGap: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val shape = remember(isTop, isBottom) {
+        val top = if (isTop) 28.dp else 0.dp
+        val bottom = if (isBottom) 28.dp else 0.dp
+        RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    }
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(
+            modifier = modifier
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth()
+                .background(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = shape)
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = if (isTop) 18.dp else 0.dp,
+                    bottom = bottomGap
+                )
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SongStatsRow(
+    songSummary: PlaybackStatsRepository.SongPlaybackSummary,
+    position: Int,
+    maxDuration: Long
+) {
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val supportingColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = when {
+        position == 0 -> MaterialTheme.colorScheme.primary
+        position < 3 -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.tertiary
+    }
+    val accentOnColor = when {
+        position == 0 -> MaterialTheme.colorScheme.onPrimary
+        position < 3 -> MaterialTheme.colorScheme.onSecondary
+        else -> MaterialTheme.colorScheme.onTertiary
+    }
+    val rowContainerColor = when {
+        position == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        position < 3 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = rowContainerColor
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CategoryRankBadge(
+                    rank = position + 1,
+                    accentColor = accentColor,
+                    accentOnColor = accentOnColor,
+                    highlighted = position == 0
+                )
+                SmartImage(
+                    model = songSummary.albumArtUri,
+                    contentDescription = songSummary.title,
+                    targetSize = rememberSmartImageTargetSize(52.dp),
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = songSummary.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = contentColor
+                    )
+                    Text(
+                        text = songSummary.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = supportingColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.presentation_batch_g_stats_n_plays,
+                            songSummary.playCount
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = supportingColor
+                    )
+                }
+                Text(
+                    text = formatListeningDurationCompact(songSummary.totalDurationMs),
+                    style = rememberStatsMetricValueStyle(compact = true),
+                    color = contentColor
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { (songSummary.totalDurationMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(CircleShape),
+                color = accentColor,
+                trackColor = supportingColor.copy(alpha = 0.20f)
+            )
         }
     }
 }

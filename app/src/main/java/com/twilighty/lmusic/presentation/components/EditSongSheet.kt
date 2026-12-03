@@ -310,12 +310,16 @@ private fun EditSongContent(
                     }
                 }
                 result.coverArt?.let { art ->
-                    editedCoverArt = CoverArtUpdate(art.bytes, art.mimeType)
+                    val update = CoverArtUpdate(art.bytes, art.mimeType)
+                    editedCoverArt = update
                     isCoverArtDeleted = false
                     coverFromAutofill = true
-                    coverArtPreview = runCatching {
-                        android.graphics.BitmapFactory.decodeByteArray(art.bytes, 0, art.bytes.size)?.asImageBitmap()
-                    }.getOrNull()
+                    // The preview is decoded off the main thread at preview size (the full image
+                    // is still what gets saved). It is dropped if the cover was changed meanwhile.
+                    sheetScope.launch {
+                        val preview = withContext(Dispatchers.Default) { decodeCoverPreview(art.bytes) }
+                        if (editedCoverArt == update) coverArtPreview = preview
+                    }
                 }
                 // Store MusicBrainz IDs only when the match was taken as this song's identity.
                 val identityApplied = result.selected.containsAll(
@@ -1099,6 +1103,30 @@ private fun CoverArtCropperDialog(
 }
 
 private const val COVER_ART_MIME_TYPE = "image/jpeg"
+
+/** Longest side, in pixels, the editor's cover preview is decoded to. */
+private const val COVER_PREVIEW_MAX_SIDE_PX = 1024
+
+/**
+ * The power-of-two factor to shrink a [width] x [height] image by while decoding, keeping its
+ * longest side at or above [maxSide] (so the preview is never upscaled from too few pixels).
+ */
+internal fun coverPreviewSampleSize(width: Int, height: Int, maxSide: Int): Int {
+    if (width <= 0 || height <= 0 || maxSide <= 0) return 1
+    val longest = maxOf(width, height)
+    var sample = 1
+    while (longest / (sample * 2) >= maxSide) sample *= 2
+    return sample
+}
+
+private fun decodeCoverPreview(bytes: ByteArray): ImageBitmap? = runCatching {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val options = android.graphics.BitmapFactory.Options().apply {
+        inSampleSize = coverPreviewSampleSize(bounds.outWidth, bounds.outHeight, COVER_PREVIEW_MAX_SIDE_PX)
+    }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+}.getOrNull()
 
 private fun clampOffset(
     offset: Offset,

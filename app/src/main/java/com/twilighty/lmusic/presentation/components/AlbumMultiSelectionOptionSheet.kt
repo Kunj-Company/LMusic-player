@@ -164,7 +164,7 @@ fun AlbumMultiSelectionOptionSheet(
                             contentDescription = "Play selected albums next"
                         )
                     },
-                    text = "Next"
+                    text = stringResource(R.string.action_queue_next)
                 )
 
                 AlbumSelectionActionButton(
@@ -185,7 +185,7 @@ fun AlbumMultiSelectionOptionSheet(
                             contentDescription = "Add selected albums to queue"
                         )
                     },
-                    text = "Add to Queue"
+                    text = stringResource(R.string.action_add_to_queue)
                 )
             }
 

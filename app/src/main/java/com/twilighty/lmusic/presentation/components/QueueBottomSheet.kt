@@ -80,7 +80,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.MediumFloatingActionButton
 import androidx.compose.material3.TextField
@@ -113,9 +112,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -128,7 +125,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
@@ -162,7 +158,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
@@ -171,9 +166,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Button
@@ -746,16 +739,11 @@ fun QueueBottomSheet(
                     .calculateTopPadding() + 10.dp
 
                 QueueHeaderSection(
-                    isPlaying = isPlaying,
                     queueSourceName = currentQueueSourceName,
                     queueCount = displaySongCount,
                     topPadding = headerTopPadding,
-                    onPrevious = { viewModel.previousSong() },
-                    onPlayPause = { viewModel.playPause() },
-                    onNext = { viewModel.nextSong() },
                     onClearClick = { showClearQueueDialog = true },
                     onSaveClick = { requestSaveAsPlaylist() },
-                    colorScheme = albumColorScheme,
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(directSheetDragModifier)
@@ -852,7 +840,8 @@ fun QueueBottomSheet(
                                         onClick = { onPlaySong(song) },
                                         song = song,
                                         isCurrentSong = index == currentSongDisplayIndex,
-                                        isPlaying = isPlaying,
+                                        // Only the current row is told about play/pause, so the other rows skip when it toggles.
+                                        isPlaying = index == currentSongDisplayIndex && isPlaying,
                                         isDragging = isDragging,
                                         onRemoveClick = { onRemoveSong(song.id) },
                                         isReorderModeEnabled = false,
@@ -991,67 +980,13 @@ fun QueueBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueToolbarMenuButton(
-    text: String,
-    icon: ImageVector,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics.current
-
-    Surface(
-        modifier = modifier
-            .widthIn(min = 184.dp, max = 260.dp)
-            .heightIn(min = 48.dp)
-            .wrapContentWidth()
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) {
-                haptic.tap()
-                onClick()
-            },
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = text,
-                tint = contentColor
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = contentColor
-            )
-        }
-    }
-}
-
 @Composable
 private fun QueueHeaderSection(
-    isPlaying: Boolean,
     queueSourceName: String,
     queueCount: Int,
     topPadding: Dp,
-    onPrevious: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
     onClearClick: () -> Unit,
     onSaveClick: () -> Unit,
-    colorScheme: ColorScheme? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1090,26 +1025,26 @@ private fun QueueHeader(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "Up next",
+                text = "Queue",
                 style = YuyuType.h2,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            val countText = when {
-                queueCount <= 0 -> stringResource(R.string.presentation_batch_e_queue_subtitle_empty)
-                else -> pluralStringResource(
+            // An empty queue says so once, in the body below. The source is shown only when the
+            // queue has a name of its own.
+            if (queueCount > 0) {
+                val countText = pluralStringResource(
                     R.plurals.presentation_batch_e_queue_tracks_lined_up,
                     queueCount,
                     queueCount
                 )
+                Text(
+                    text = if (queueSourceName.isBlank()) countText else "${countText.trimEnd('.')} · $queueSourceName",
+                    style = YuyuType.meta,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            val source = queueSourceName.ifBlank { stringResource(R.string.presentation_batch_e_queue_source_fallback) }
-            Text(
-                text = "$countText · $source",
-                style = YuyuType.meta,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
         if (queueCount > 0) {
             YuyuButton(

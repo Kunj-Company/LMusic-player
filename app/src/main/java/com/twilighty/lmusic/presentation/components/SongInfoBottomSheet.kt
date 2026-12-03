@@ -1,7 +1,5 @@
 package com.twilighty.lmusic.presentation.components
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.SkipNext
@@ -25,10 +23,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -50,16 +44,12 @@ import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -90,7 +80,6 @@ import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.presentation.components.subcomps.AutoSizingTextToFill
 import com.twilighty.lmusic.utils.formatDuration
 import com.twilighty.lmusic.utils.shapes.RoundedStarShape
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twilighty.lmusic.data.ai.SongMetadata
@@ -213,79 +202,10 @@ fun SongInfoBottomSheet(
                 !isWatchAvailabilityResolved
     }
 
-    val evenCornerRadiusElems = 26.dp
-
-    val listItemShape = remember {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = 20.dp, smoothnessAsPercentBR = 60, cornerRadiusBR = 20.dp,
-            smoothnessAsPercentTL = 60, cornerRadiusTL = 20.dp, smoothnessAsPercentBL = 60,
-            cornerRadiusBL = 20.dp, smoothnessAsPercentTR = 60
-        )
-    }
-    val albumArtShape = remember(evenCornerRadiusElems) {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = evenCornerRadiusElems, smoothnessAsPercentBR = 60, cornerRadiusBR = evenCornerRadiusElems,
-            smoothnessAsPercentTL = 60, cornerRadiusTL = evenCornerRadiusElems, smoothnessAsPercentBL = 60,
-            cornerRadiusBL = evenCornerRadiusElems, smoothnessAsPercentTR = 60
-        )
-    }
-    val playButtonShape = remember(evenCornerRadiusElems) {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = evenCornerRadiusElems, smoothnessAsPercentBR = 60, cornerRadiusBR = evenCornerRadiusElems,
-            smoothnessAsPercentTL = 60, cornerRadiusTL = evenCornerRadiusElems, smoothnessAsPercentBL = 60,
-            cornerRadiusBL = evenCornerRadiusElems, smoothnessAsPercentTR = 60
-        )
-    }
-
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { true }
     )
-
-    val favoriteButtonCornerRadius by animateDpAsState(
-        targetValue = if (isFavorite) evenCornerRadiusElems else 60.dp,
-        animationSpec = tween(durationMillis = 300), label = "FavoriteCornerAnimation"
-    )
-    val favoriteButtonContainerColor by animateColorAsState(
-        targetValue = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        animationSpec = tween(durationMillis = 300), label = "FavoriteContainerColorAnimation"
-    )
-    val favoriteButtonContentColor by animateColorAsState(
-        targetValue = if (isFavorite) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 300), label = "FavoriteContentColorAnimation"
-    )
-    val sendToWatchContainerColor by animateColorAsState(
-        targetValue = if (isSendingToWatch) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
-        },
-        animationSpec = tween(durationMillis = 250),
-        label = "SendToWatchContainerColorAnimation"
-    )
-    val sendToWatchContentColor by animateColorAsState(
-        targetValue = if (isSendingToWatch) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        },
-        animationSpec = tween(durationMillis = 250),
-        label = "SendToWatchContentColorAnimation"
-    )
-
-    val favoriteButtonShape = remember(favoriteButtonCornerRadius) {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = favoriteButtonCornerRadius, smoothnessAsPercentBR = 60, cornerRadiusBR = favoriteButtonCornerRadius,
-            smoothnessAsPercentTL = 60, cornerRadiusTL = favoriteButtonCornerRadius, smoothnessAsPercentBL = 60,
-            cornerRadiusBL = favoriteButtonCornerRadius, smoothnessAsPercentTR = 60
-        )
-    }
-    val infoSegmentContainerShape = remember {
-        RoundedCornerShape(20.dp)
-    }
-    val infoSegmentItemShape = remember {
-        RoundedCornerShape(8.dp)
-    }
 
     val audioMetaLabel = remember(audioMeta) {
         val meta = audioMeta ?: return@remember null
@@ -317,8 +237,23 @@ fun SongInfoBottomSheet(
         songInfoViewModel.loadAudioMeta(song)
     }
 
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // "Go to album / artist / genre": slide the sheet away first, then navigate. Callers remove the
+    // sheet in the same callback that navigates, which cut its exit animation short and made it
+    // compete with the screen transition and the destination's first frames.
+    val isLeaving = remember { booleanArrayOf(false) }
+    val hideThenNavigate: (() -> Unit) -> Unit = { navigate ->
+        if (!isLeaving[0]) {
+            isLeaving[0] = true
+            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                isLeaving[0] = false
+                if (!sheetState.isVisible) {
+                    navigate()
+                    onDismiss()
+                }
+            }
+        }
+    }
 
     com.twilighty.lmusic.presentation.haptics.HapticBottomSheetEffect(sheetState)
     ModalBottomSheet(
@@ -368,7 +303,7 @@ fun SongInfoBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScrollIfOverflowing()
                     .padding(horizontal = 16.dp)
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp)
@@ -412,7 +347,9 @@ fun SongInfoBottomSheet(
                         )
                     }
                     YuyuIconButton(
-                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        painter = painterResource(
+                            if (isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24
+                        ),
                         contentDescription = stringResource(
                             if (isFavorite) R.string.cd_remove_from_favorites else R.string.cd_add_to_favorites
                         ),
@@ -484,19 +421,19 @@ fun SongInfoBottomSheet(
                 YuyuActionRow(
                     text = "Go to album",
                     icon = rememberVectorPainter(Icons.Rounded.Album),
-                    onClick = onNavigateToAlbum
+                    onClick = { hideThenNavigate(onNavigateToAlbum) }
                 )
                 YuyuActionRow(
                     text = "Go to artist",
                     icon = rememberVectorPainter(Icons.Rounded.Person),
-                    onClick = onNavigateToArtist
+                    onClick = { hideThenNavigate(onNavigateToArtist) }
                 )
                 if (!song.genre.isNullOrEmpty()) {
                     YuyuActionRow(
                         text = "Go to genre",
                         subtitle = song.genre,
                         icon = rememberVectorPainter(Icons.Rounded.MusicNote),
-                        onClick = onNavigateToGenre
+                        onClick = { hideThenNavigate(onNavigateToGenre) }
                     )
                 }
                 YuyuActionRow(
@@ -559,22 +496,6 @@ fun SongInfoBottomSheet(
                 // Details
                 Spacer(Modifier.height(12.dp))
                 YuyuOverline(stringResource(R.string.song_info_tab_details), modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-                SongInfoSegmentedListItem(
-                    headline = stringResource(R.string.song_info_label_duration),
-                    supporting = formatDuration(song.duration),
-                    icon = Icons.Rounded.Schedule,
-                    iconDescription = stringResource(R.string.cd_duration_icon),
-                    shape = YuyuShapes.md,
-                )
-                if (!audioMetaLabel.isNullOrEmpty()) {
-                    SongInfoSegmentedListItem(
-                        headline = stringResource(R.string.song_info_label_song_metadata),
-                        supporting = audioMetaLabel,
-                        icon = Icons.Rounded.Info,
-                        iconDescription = stringResource(R.string.cd_audio_format_icon),
-                        shape = YuyuShapes.md,
-                    )
-                }
                 SongInfoSegmentedListItem(
                     headline = songLocationInfo.label,
                     supporting = songLocationInfo.value,

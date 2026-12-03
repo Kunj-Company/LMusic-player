@@ -45,10 +45,12 @@ fun SineWaveLine(
 ) {
     val density = LocalDensity.current
 
-    // Only allocate an infinite transition when animation is enabled.
-    val currentPhase = if (animate == true) {
+    // Only allocate an infinite transition when animation is enabled. The animated phase is kept as
+    // a State and read while drawing, so each frame only redraws the line: reading it here
+    // recomposed this composable on every frame for as long as it was on screen.
+    val animatedPhase: State<Float>? = if (animate == true) {
         val infiniteTransition = rememberInfiniteTransition(label = "SineWaveAnimation")
-        val animatedPhase by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 2f * PI.toFloat(),
             animationSpec = infiniteRepeatable(
@@ -57,12 +59,14 @@ fun SineWaveLine(
             ),
             label = "phaseAnimation"
         )
-        animatedPhase
     } else {
-        phase
+        null
     }
+    // One Path for the lifetime of the line, rebuilt in place instead of allocated per frame.
+    val path = remember { Path() }
 
     Canvas(modifier = modifier) {
+        val currentPhase = animatedPhase?.value ?: phase
         val w = size.width
         val h = size.height
         val centerY = h / 2f
@@ -74,14 +78,16 @@ fun SineWaveLine(
         if (w <= 0f || samples < 2) return@Canvas
 
         // Construimos el path senoidal usando la fase actual (animada o estática)
-        val path = Path().apply {
+        path.rewind()
+        path.apply {
             val step = w / (samples - 1)
+            val thetaPerPx = (2f * PI.toFloat() * waves) / w
             // Usamos currentPhase para el punto inicial
             moveTo(0f, centerY + (ampPx * sin(currentPhase)))
             for (i in 1 until samples) {
                 val x = i * step
                 // theta recorre 0..(2π * waves)
-                val theta = (x / w) * (2f * PI.toFloat() * waves) + currentPhase
+                val theta = x * thetaPerPx + currentPhase
                 val y = centerY + ampPx * sin(theta)
                 lineTo(x, y)
             }

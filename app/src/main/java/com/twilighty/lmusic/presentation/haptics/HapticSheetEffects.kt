@@ -12,17 +12,24 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * Fires [LMusicHaptics.sheetOpen] / [LMusicHaptics.sheetClose] / [LMusicHaptics.sheetSnap] the moment a
- * Material3 bottom sheet *starts moving to* a new position (its `targetValue` changes), not when the
- * animation has finished: waiting for `currentValue` made the feedback arrive a whole animation late.
- * While the user drags, that is the moment the sheet crosses the point where it would settle elsewhere.
- * Call it right next to a `ModalBottomSheet(sheetState = …)`:
+ * Fires [LMusicHaptics.sheetOpen] / [LMusicHaptics.sheetClose] / [LMusicHaptics.sheetSnap] for a Material3
+ * bottom sheet. Call it right next to a `ModalBottomSheet(sheetState = …)`:
  *
  * ```
  * val sheetState = rememberModalBottomSheetState()
  * HapticBottomSheetEffect(sheetState)
  * ModalBottomSheet(sheetState = sheetState, …) { … }
  * ```
+ *
+ * When each one fires (see [sheetHapticPosition]):
+ * - The sheet is shown, hidden or expanded by code (opening, a tap on the scrim, back, a row that closes
+ *   it): at the START of that animation, so the feedback is not a whole animation late.
+ * - The user drags or flings it: once, when it comes to rest somewhere new. Never while it is moving.
+ *
+ * It used to follow `targetValue` alone. With a finger on the sheet (and during the fling after release)
+ * `targetValue` is just "the nearest anchor", so it flipped every time the sheet crossed the halfway
+ * point: a vibration and a binder call to the vibrator in the middle of the slide, and open/close
+ * alternating when the finger hovered around the middle.
  *
  * If the sheet leaves composition while it was visible (dismissed via state flag), a close is fired once.
  * The engine rate limits sheet events, so a close + dispose never double fires.
@@ -33,21 +40,20 @@ fun HapticBottomSheetEffect(sheetState: SheetState) {
     val haptics = LocalLMusicHaptics.current
     val tracker = remember { SheetTracker() }
     LaunchedEffect(sheetState) {
-        snapshotFlow { sheetState.targetValue }
+        // `targetValue` is only read while an animation runs. At any other time it depends on the sheet's
+        // offset, and reading it here would re-run this block on every frame of a drag.
+        snapshotFlow {
+            sheetHapticPosition(
+                isAnimationRunning = sheetState.isAnimationRunning,
+                settledValue = sheetState.currentValue,
+                targetValue = { sheetState.targetValue }
+            )
+        }
             .distinctUntilChanged()
             .collect { value ->
                 val previous = tracker.last
                 tracker.last = value
-                if (previous == null) {
-                    // First observed value: a sheet composed already open still counts as an open.
-                    if (value != SheetValue.Hidden) haptics.sheetOpen()
-                    return@collect
-                }
-                when {
-                    previous == SheetValue.Hidden && value != SheetValue.Hidden -> haptics.sheetOpen()
-                    previous != SheetValue.Hidden && value == SheetValue.Hidden -> haptics.sheetClose()
-                    previous != value -> haptics.sheetSnap()
-                }
+                sheetHapticFor(previous, value)?.let(haptics::perform)
             }
     }
     DisposableEffect(sheetState) {
@@ -55,6 +61,35 @@ fun HapticBottomSheetEffect(sheetState: SheetState) {
             if (tracker.last != null && tracker.last != SheetValue.Hidden) haptics.sheetClose()
             tracker.last = SheetValue.Hidden
         }
+    }
+}
+
+/**
+ * Where a sheet "is" for haptics: where a running animation is taking it, otherwise where it last came
+ * to rest. A drag, and the fling after the finger lifts, are not animations here
+ * (`SheetState.isAnimationRunning` is false for both in Material3 1.5), so neither moves this value until
+ * the sheet has settled.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+internal inline fun sheetHapticPosition(
+    isAnimationRunning: Boolean,
+    settledValue: SheetValue,
+    targetValue: () -> SheetValue
+): SheetValue = if (isAnimationRunning) targetValue() else settledValue
+
+/**
+ * The haptic for a sheet going from [previous] to [current] (see [sheetHapticPosition]); null for none.
+ * [previous] is null for the first value seen: a sheet composed already open still counts as an open.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun sheetHapticFor(previous: SheetValue?, current: SheetValue): HapticEvent? {
+    val wasHidden = previous == null || previous == SheetValue.Hidden
+    val isHidden = current == SheetValue.Hidden
+    return when {
+        wasHidden && !isHidden -> HapticEvent.SheetOpen
+        !wasHidden && isHidden -> HapticEvent.SheetClose
+        !wasHidden && previous != current -> HapticEvent.SheetSnap
+        else -> null
     }
 }
 
