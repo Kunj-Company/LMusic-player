@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="lmusic_changelog_152_highlights">
+        <item>Changing songs in the full player now zooms and blurs between covers, like opening and closing an app on iPhone. Swipe the artwork sideways or use next and previous.</item>
+    </string-array>
+    <string-array name="lmusic_changelog_152_improvements">
+        <item>Opening the full player from the mini player shows the song\'s cover right away instead of a blank card with the old logo.</item>
+        <item>The old app\'s logo is gone everywhere, including the watch app icon.</item>
+    </string-array>
     <string-array name="lmusic_changelog_151_highlights">
         <item>Report a problem: open a prefilled GitHub bug report from Settings › About, with a preview of exactly what is sent.</item>
         <item>Smoother full player and bottom sheets, and a tidier Library header with the tab picker in the title row.</item>
