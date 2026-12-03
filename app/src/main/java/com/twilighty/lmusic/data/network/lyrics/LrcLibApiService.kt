@@ -25,6 +25,18 @@ interface LrcLibApiService {
     ): LrcLibResponse?
 
     /**
+     * The exact record for a track without naming its album. Streamed songs often have no real
+     * album, and a wrong one makes LRCLIB answer 404. LRCLIB matches the duration within 2 seconds.
+     * A missing record is a 404, which Retrofit reports as an HttpException.
+     */
+    @GET("api/get")
+    suspend fun getLyricsByTrack(
+        @Query("track_name") trackName: String,
+        @Query("artist_name") artistName: String,
+        @Query("duration") duration: Int? = null
+    ): LrcLibResponse?
+
+    /**
      * Search for lyrics using flexible query parameters.
      * At least one of q or trackName should be provided.
      * @param query General search query (can include title, artist, or lyrics fragment).

@@ -47,6 +47,7 @@ import com.twilighty.lmusic.data.repository.TransitionRepository
 import com.twilighty.lmusic.data.repository.TransitionRepositoryImpl
 import com.twilighty.lmusic.data.repository.FolderTreeBuilder
 import dagger.Module
+import kotlinx.coroutines.flow.first
 import dagger.Provides
 import dagger.Lazy
 import dagger.hilt.InstallIn
@@ -320,7 +321,12 @@ object AppModule {
         okHttpClient: OkHttpClient,
         youTubeMusicRepository: com.twilighty.lmusic.data.ytmusic.YouTubeMusicRepository,
         jioSaavnRepository: com.twilighty.lmusic.data.jiosaavn.JioSaavnRepository,
+        userPreferencesRepository: UserPreferencesRepository,
     ): LyricsRepository {
+        val connectivityManager =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        // YouTube Music's own line-timed lyrics, read signed out through the phone app's lyrics page.
+        val youTubeTimedLyricsApi = com.twilighty.lmusic.data.ytmusic.YouTubeMusicTimedLyricsApi(okHttpClient)
         return LyricsRepositoryImpl(
             context = context,
             lrcLibApiService = lrcLibApiService,
@@ -328,6 +334,21 @@ object AppModule {
             okHttpClient = okHttpClient,
             youTubeLyrics = { videoId -> youTubeMusicRepository.lyrics(videoId)?.text },
             jioSaavnLyrics = { songId -> jioSaavnRepository.lyrics(songId)?.text },
+            extraSyncedLyricsSources = listOf(
+                com.twilighty.lmusic.data.lyrics.YouTubeMusicLyricsSource(
+                    lyricsBrowseId = { videoId -> youTubeMusicRepository.radio(videoId).lyricsBrowseId },
+                    lyricsPage = { browseId -> youTubeTimedLyricsApi.lyricsPage(browseId) },
+                ),
+            ),
+            findSyncedLyricsOnline = { userPreferencesRepository.findSyncedLyricsOnlineFlow.first() },
+            // Without a connection a lookup can only fail: skip it, and keep the retry for later.
+            isNetworkAvailable = {
+                val capabilities = connectivityManager?.let { manager ->
+                    runCatching { manager.getNetworkCapabilities(manager.activeNetwork) }.getOrNull()
+                }
+                connectivityManager == null ||
+                    capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            },
         )
     }
 
@@ -478,7 +499,10 @@ object AppModule {
     @FastOkHttpClient
     fun provideFastOkHttpClient(): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor()
-        loggingInterceptor.setLevel(HttpLoggingInterceptor.Level.HEADERS)
+        // Debug only: release builds were formatting and logging every request's headers.
+        loggingInterceptor.setLevel(
+            if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.HEADERS else HttpLoggingInterceptor.Level.NONE
+        )
         
         // Connection pool to reuse connections for better performance
         val connectionPool = okhttp3.ConnectionPool(
