@@ -79,8 +79,8 @@ class UpdateChecker @Inject constructor(
     }
 
     companion object {
-        const val LATEST_RELEASE_URL = "https://api.github.com/repos/twilighty-abhi/lmusic-player/releases/latest"
-        const val RELEASES_PAGE_URL = "https://github.com/twilighty-abhi/lmusic-player/releases"
+        const val LATEST_RELEASE_URL = com.twilighty.lmusic.data.crash.BugReportConfig.LATEST_RELEASE_API_URL
+        const val RELEASES_PAGE_URL = com.twilighty.lmusic.data.crash.BugReportConfig.RELEASES_URL
     }
 }
 

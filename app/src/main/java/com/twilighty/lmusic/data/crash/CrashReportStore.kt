@@ -1,7 +1,6 @@
 package com.twilighty.lmusic.data.crash
 
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import com.twilighty.lmusic.BuildConfig
 import java.io.File
@@ -67,8 +66,8 @@ object CrashReportStore {
     private const val MARK_TRACE = "--- stack trace ---"
     private const val MARK_LOG = "--- recent log ---"
 
-    const val ISSUES_URL = "https://github.com/twilighty-abhi/lmusic-player/issues/new"
-    private const val MAX_URL_LENGTH = 7000
+    /** Kept for older callers; the repository lives in [BugReportConfig]. Issue links come from [IssueReport]. */
+    const val ISSUES_URL = BugReportConfig.NEW_ISSUE_URL
 
     fun file(context: Context): File = File(File(context.filesDir, DIR), FILE)
 
@@ -161,44 +160,5 @@ object CrashReportStore {
             recentLog = log,
             fullText = text,
         )
-    }
-
-    // ------------------------------------------------------------------ GitHub issue
-
-    /**
-     * A prefilled "new issue" URL. The trace is trimmed so the whole URL stays under ~7000
-     * characters (GitHub and some browsers reject longer ones).
-     */
-    fun githubIssueUrl(report: CrashReport?, safeMode: Boolean = false): String {
-        val title = when {
-            report != null -> "Crash: ${report.exceptionShortType}" +
-                (if (report.message.isNotBlank()) ": ${report.message}" else "")
-            else -> "Repeated crashes on start (safe mode)"
-        }.take(120)
-
-        fun body(trace: String): String = buildString {
-            append("**What were you doing when it happened?**\n\n<!-- e.g. opened the player, changed a setting -->\n\n")
-            append("**Details**\n")
-            append("- App: ").append(report?.appVersion?.ifBlank { null } ?: "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})").append('\n')
-            append("- Android: ").append(report?.android?.ifBlank { null } ?: "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})").append('\n')
-            append("- Device: ").append(report?.device?.ifBlank { null } ?: "${Build.MANUFACTURER} ${Build.MODEL}").append('\n')
-            if (report != null) {
-                append("- Time: ").append(report.time).append('\n')
-                append("- Thread: ").append(report.thread).append('\n')
-            }
-            if (safeMode) append("- Safe mode was turned on after repeated crashes\n")
-            if (report != null && trace.isNotEmpty()) {
-                append("\n**Stack trace**\n```\n").append(trace).append("\n```\n")
-            }
-        }
-
-        val fullTrace = report?.stackTrace.orEmpty()
-        var limit = fullTrace.length
-        while (true) {
-            val trace = if (limit >= fullTrace.length) fullTrace else fullTrace.take(limit).substringBeforeLast('\n') + "\n…(trimmed)"
-            val url = "$ISSUES_URL?title=${Uri.encode(title)}&body=${Uri.encode(body(trace))}"
-            if (url.length <= MAX_URL_LENGTH || limit <= 0) return url
-            limit = (limit * 0.8).toInt().let { if (it < 200) 0 else it }
-        }
     }
 }
