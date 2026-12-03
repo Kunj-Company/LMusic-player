@@ -284,7 +284,6 @@ dependencies {
 
     // UI Utilities & Extra
     implementation(libs.timber)
-    implementation(libs.generativeai)
     implementation(libs.smooth.corner.rect.android.compose)
     // Background blur for the liquid-glass bottom navigation bar.
     implementation(libs.haze)
