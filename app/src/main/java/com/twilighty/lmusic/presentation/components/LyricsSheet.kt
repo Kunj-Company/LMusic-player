@@ -545,8 +545,9 @@ fun LyricsSheet(
                         val committed = abs(dragOffset) > swipeThresholdPx && !hasTriggeredAction 
                         
                         if (committed) {
-                            if (dragOffset > 0) onPrev() else onNext()
+                            // Haptic first, so it lands with the release and not after the skip work.
                             com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().skip()
+                            if (dragOffset > 0) onPrev() else onNext()
                         }
 
                         coroutineScope.launch {

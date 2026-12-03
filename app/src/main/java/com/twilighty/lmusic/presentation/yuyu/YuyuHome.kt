@@ -72,6 +72,7 @@ fun YuyuHomeHeader(
         title = "Listen",
         kicker = greeting,
         modifier = modifier.statusBarsPadding().padding(top = 8.dp),
+        onSettingsClick = onSettingsClick,
         actions = {
             YuyuIconButton(
                 painter = painterResource(R.drawable.round_newspaper_24),
@@ -97,12 +98,6 @@ fun YuyuHomeHeader(
                     onClick = onPartyClick
                 )
             }
-            YuyuIconButton(
-                painter = painterResource(R.drawable.rounded_settings_24),
-                contentDescription = "Settings",
-                onClick = onSettingsClick,
-                style = YuyuIconButtonStyle.Tonal
-            )
         }
     )
 }
@@ -257,15 +252,19 @@ fun YuyuCoverCard(
             style = YuyuType.title.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
             color = if (highlighted) Yuyu.accentText else Yuyu.text,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
         Text(
             meta,
             style = YuyuType.caption,
             color = Yuyu.textMuted,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
+        // Keeps the last line clear of the clip's rounded bottom corners.
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -456,8 +455,10 @@ fun YuyuTopArtistsRow(
                         color = Yuyu.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }

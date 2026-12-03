@@ -278,6 +278,7 @@ dependencies {
     implementation(libs.credentials.play.services.auth)
     implementation(libs.googleid)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.webkit)
     implementation(libs.google.play.services.cast.framework)
     implementation(libs.tdlib)
 
@@ -285,6 +286,8 @@ dependencies {
     implementation(libs.timber)
     implementation(libs.generativeai)
     implementation(libs.smooth.corner.rect.android.compose)
+    // Background blur for the liquid-glass bottom navigation bar.
+    implementation(libs.haze)
     implementation(libs.reorderables)
     implementation(libs.codeview)
     implementation(libs.androidx.glance)

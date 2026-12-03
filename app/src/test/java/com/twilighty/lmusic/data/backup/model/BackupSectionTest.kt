@@ -55,8 +55,26 @@ class BackupSectionTest {
     }
 
     @Test
-    fun `there are exactly 14 backup sections`() {
-        assertEquals(14, BackupSection.entries.size)
+    fun `there are exactly 17 backup sections`() {
+        assertEquals(17, BackupSection.entries.size)
+    }
+
+    @Test
+    fun `schema v6 sections are optional additions`() {
+        listOf(BackupSection.SONG_LIBRARY, BackupSection.SKIP_HISTORY, BackupSection.STREAMING_SETTINGS).forEach {
+            assertEquals(6, it.sinceVersion)
+            assertEquals(it, BackupSection.fromKey(it.key))
+        }
+        assertTrue(BackupManifest.CURRENT_SCHEMA_VERSION >= 6)
+    }
+
+    @Test
+    fun `song library is restored before the sections that use song ids`() {
+        val order = BackupSection.restoreOrder(
+            setOf(BackupSection.FAVORITES, BackupSection.ENGAGEMENT_STATS, BackupSection.SONG_LIBRARY, BackupSection.PLAYLISTS)
+        )
+        assertEquals(BackupSection.SONG_LIBRARY, order.first())
+        assertEquals(listOf(BackupSection.ENGAGEMENT_STATS, BackupSection.FAVORITES, BackupSection.PLAYLISTS), order.drop(1))
     }
 
     @Test

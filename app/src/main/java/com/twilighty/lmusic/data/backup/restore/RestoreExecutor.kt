@@ -31,7 +31,23 @@ class RestoreExecutor @Inject constructor(
         plan: RestorePlan,
         onProgress: (BackupTransferProgressUpdate) -> Unit
     ): RestoreResult = withContext(Dispatchers.IO) {
-        val selectedModules = plan.selectedModules.toList().sortedBy { it.key }
+        val selectedModules = BackupSection.restoreOrder(plan.selectedModules)
+        try {
+            executeInOrder(uri, plan, selectedModules, onProgress)
+        } finally {
+            selectedModules.forEach { section ->
+                runCatching { handlers[section]?.onRestoreFinished() }
+                    .onFailure { Log.w(TAG, "onRestoreFinished failed for ${section.key}", it) }
+            }
+        }
+    }
+
+    private suspend fun executeInOrder(
+        uri: Uri,
+        plan: RestorePlan,
+        selectedModules: List<BackupSection>,
+        onProgress: (BackupTransferProgressUpdate) -> Unit
+    ): RestoreResult {
         val totalSteps = selectedModules.size * 2 + 3
         var step = 0
 
@@ -48,7 +64,7 @@ class RestoreExecutor @Inject constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Snapshot phase failed", e)
-            return@withContext RestoreResult.TotalFailure("Failed to capture current state: ${e.message}")
+            return RestoreResult.TotalFailure("Failed to capture current state: ${e.message}")
         }
 
         // ---- PHASE 2: READ, VALIDATE, RESTORE ----
@@ -122,12 +138,12 @@ class RestoreExecutor @Inject constructor(
 
             if (rollbackSuccess) {
                 val failedLabel = failedSection?.label ?: "unknown module"
-                return@withContext RestoreResult.TotalFailure(
+                return RestoreResult.TotalFailure(
                     "Restore failed at $failedLabel: $failedReason. All applied changes were rolled back."
                 )
             }
 
-            return@withContext RestoreResult.PartialFailure(
+            return RestoreResult.PartialFailure(
                 succeeded = restoredModules.toSet(),
                 failed = failedSection?.let { mapOf(it to failedReason) }.orEmpty(),
                 rolledBack = false
@@ -137,7 +153,7 @@ class RestoreExecutor @Inject constructor(
         // ---- PHASE 3: FINALIZE ----
         reportProgress(onProgress, ++step, totalSteps, "Restore complete", "All selected modules were restored successfully.")
 
-        RestoreResult.Success
+        return RestoreResult.Success
     }
 
     private fun reportProgress(

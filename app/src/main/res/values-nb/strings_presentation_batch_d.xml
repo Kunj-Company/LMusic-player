@@ -63,32 +63,6 @@
     <string name="presentation_batch_d_mashup_deck_2">Deck 2</string>
     <string name="presentation_batch_d_mashup_select_song_title">Velg en sang</string>
 
-    <!-- EqualizerScreen -->
-    <string name="presentation_batch_d_eq_change_view_mode_cd">Endre visningsmodus</string>
-    <string name="presentation_batch_d_eq_disable_cd">Deaktiver equalizer</string>
-    <string name="presentation_batch_d_eq_enable_cd">Aktiver equalizer</string>
-    <string name="presentation_batch_d_eq_edit_tab_title">Rediger</string>
-    <string name="presentation_batch_d_eq_edit_presets_cd">Rediger forhåndsinnstillinger</string>
-    <string name="presentation_batch_d_eq_custom_preset_cd">Egendefinert forhåndsinnstilling</string>
-    <string name="presentation_batch_d_eq_presets_cd">Forhåndsinnstillinger</string>
-    <string name="presentation_batch_d_action_update">Oppdater</string>
-    <string name="presentation_batch_d_eq_bass_boost">Bass Boost</string>
-    <string name="presentation_batch_d_eq_virtualizer">Virtualizer</string>
-    <string name="presentation_batch_d_eq_loudness">Loudness</string>
-    <string name="presentation_batch_d_eq_effect_not_supported">Ikke støttet</string>
-    <string name="presentation_batch_d_eq_effect_not_supported_device">Ikke støttet på denne enheten</string>
-    <string name="presentation_batch_d_eq_volume">Volum</string>
-    <string name="presentation_batch_d_eq_frequency_response">Frekvensrespons</string>
-    <string name="presentation_batch_d_eq_unit_hz">Hz</string>
-    <string name="presentation_batch_d_eq_band_bass">Bass</string>
-    <string name="presentation_batch_d_eq_band_low_mids">Lav mellomtone</string>
-    <string name="presentation_batch_d_eq_band_high_mids">Høy mellomtone</string>
-    <string name="presentation_batch_d_eq_band_treble">Diskant</string>
-    <string name="presentation_batch_d_eq_band_bass_low">Bass / Lav</string>
-    <string name="presentation_batch_d_eq_band_mid_high">Midt / Høy</string>
-    <string name="presentation_batch_d_eq_page_n">Side %1$d</string>
-    <string name="presentation_batch_d_eq_reset_duration_cd">Nullstill varighet</string>
-
     <!-- EditTransitionScreen -->
     <string name="presentation_batch_d_transition_snackbar_using_global">Bruker globale standardverdier</string>
     <string name="presentation_batch_d_transition_snackbar_saved">Endringer lagret</string>

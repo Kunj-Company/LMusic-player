@@ -45,6 +45,11 @@ class ModuleSchemaValidator @Inject constructor(
             }
         }
 
+        if (section == BackupSection.SONG_LIBRARY) {
+            validateSongLibrary(jsonElement, errors)
+            return if (errors.isNotEmpty()) BackupValidationResult.Invalid(errors) else BackupValidationResult.Valid
+        }
+
         // Most modules are JSON arrays
         if (section != BackupSection.QUICK_FILL && section != BackupSection.EQUALIZER) {
             if (!jsonElement.isJsonArray) {
@@ -74,10 +79,15 @@ class ModuleSchemaValidator @Inject constructor(
             BackupSection.QUICK_FILL,
             BackupSection.EQUALIZER,
             BackupSection.FEATURE_SETTINGS,
-            BackupSection.ACTIVITY_HISTORY -> {
+            BackupSection.ACTIVITY_HISTORY,
+            BackupSection.STREAMING_SETTINGS -> {
                 // These are PreferenceBackupEntry arrays; validate basic structure
                 validatePreferenceEntries(jsonElement, section.key, errors)
             }
+            BackupSection.SONG_LIBRARY -> {
+                // Handled above (JSON object).
+            }
+            BackupSection.SKIP_HISTORY -> validateSkipHistory(jsonElement.asJsonArray, errors)
             BackupSection.AI_USAGE_LOGS -> {
                 // Basic array validation is already done at line 50. 
                 // Any extra specific field validation for AI logs can be added here.
@@ -368,6 +378,52 @@ class ModuleSchemaValidator @Inject constructor(
                 if (durationMs < 0 || durationMs > 30_000) {
                     errors.add(ValidationError("INVALID_TRANSITION_DURATION", "Transitions[$i]: duration out of range", module = "transitions", severity = Severity.WARNING))
                 }
+            }
+        }
+    }
+
+    private fun validateSongLibrary(
+        jsonElement: com.google.gson.JsonElement,
+        errors: MutableList<ValidationError>
+    ) {
+        val key = BackupSection.SONG_LIBRARY.key
+        if (!jsonElement.isJsonObject) {
+            errors.add(ValidationError("INVALID_SONG_LIBRARY", "Module '$key' should be a JSON object.", module = key))
+            return
+        }
+        val obj = jsonElement.asJsonObject
+        val songs = obj.get("streamedSongs")
+        if (songs != null && !songs.isJsonNull) {
+            if (!songs.isJsonArray) {
+                errors.add(ValidationError("INVALID_SONG_LIBRARY", "'streamedSongs' should be an array.", module = key))
+                return
+            }
+            if (songs.asJsonArray.size() > MAX_ENTRIES_PER_MODULE) {
+                errors.add(ValidationError("TOO_MANY_ENTRIES", "Module '$key' has too many songs.", module = key))
+                return
+            }
+            songs.asJsonArray.forEachIndexed { i, element ->
+                val song = element.takeIf { it.isJsonObject }?.asJsonObject
+                val uri = song?.let { readStringField(it, "contentUriString") }
+                if (song == null || uri.isNullOrBlank() || readNumericField(song, "id").value == null) {
+                    errors.add(ValidationError("INVALID_STREAMED_SONG", "streamedSongs[$i] is missing its id or uri; it will be skipped.", module = key, severity = Severity.WARNING))
+                }
+            }
+        }
+        val keys = obj.get("localSongKeys")
+        if (keys != null && !keys.isJsonNull && !keys.isJsonObject) {
+            errors.add(ValidationError("INVALID_SONG_LIBRARY", "'localSongKeys' should be an object.", module = key))
+        } else if (keys != null && keys.isJsonObject && keys.asJsonObject.size() > MAX_ENTRIES_PER_MODULE) {
+            errors.add(ValidationError("TOO_MANY_ENTRIES", "Module '$key' has too many song keys.", module = key))
+        }
+    }
+
+    private fun validateSkipHistory(array: com.google.gson.JsonArray, errors: MutableList<ValidationError>) {
+        val key = BackupSection.SKIP_HISTORY.key
+        array.forEachIndexed { i, element ->
+            val obj = element.takeIf { it.isJsonObject }?.asJsonObject
+            if (obj == null || readStringField(obj, "songId").isNullOrBlank()) {
+                errors.add(ValidationError("INVALID_SKIP", "Skip[$i] has no song id; it will be skipped.", module = key, severity = Severity.WARNING))
             }
         }
     }

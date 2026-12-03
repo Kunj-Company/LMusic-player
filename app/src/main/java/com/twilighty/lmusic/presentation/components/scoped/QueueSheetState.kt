@@ -60,13 +60,9 @@ internal fun rememberQueueSheetState(
             (queueHiddenOffsetPx * 0.05f).coerceIn(minQueueDragThresholdPx, maxQueueDragThresholdPx)
         }
     }
-    val queueMinFlingTravelPx by remember(density) {
-        derivedStateOf { with(density) { 12.dp.toPx() } }
-    }
 
     val queueHiddenOffsetPxState = rememberUpdatedState(queueHiddenOffsetPx)
     val allowQueueSheetInteractionState = rememberUpdatedState(allowQueueSheetInteraction)
-    val queueMinFlingTravelPxState = rememberUpdatedState(queueMinFlingTravelPx)
     val queueDragThresholdPxState = rememberUpdatedState(queueDragThresholdPx)
     val showQueueSheetState = rememberUpdatedState(showQueueSheet)
     val queueSheetController = remember(
@@ -78,7 +74,6 @@ internal fun rememberQueueSheetState(
             queueSheetOffset = queueSheetOffset,
             hiddenOffsetProvider = { queueHiddenOffsetPxState.value },
             allowInteractionProvider = { allowQueueSheetInteractionState.value },
-            minFlingTravelPxProvider = { queueMinFlingTravelPxState.value },
             dragThresholdPxProvider = { queueDragThresholdPxState.value },
             showQueueSheetProvider = { showQueueSheetState.value },
             onShowQueueSheetChange = { showQueueSheet = it }

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -57,7 +57,8 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     currentSheetContentState: PlayerSheetState,
     carouselStyle: String,
     fullPlayerLoadingTweaks: FullPlayerLoadingTweaks,
-    isSheetDragGestureActive: Boolean = false,
+    /** Read where it is needed, so a drag starting or ending does not recompose the full player. */
+    isSheetDragGestureActiveProvider: () -> Boolean = { false },
     /** Horizontal skip-swipe offset for the mini player content (draw phase). */
     miniContentOffsetXProvider: () -> Float = { 0f },
     miniContentWidthPx: Float = 1f,
@@ -97,21 +98,19 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                         }
                         .zIndex(miniPlayerZIndex)
                 ) {
-                    val miniAlbumCornerRadius by remember(overallSheetTopCornerRadiusProvider) {
-                        derivedStateOf {
-                            (overallSheetTopCornerRadiusProvider().value * 0.5f).dp
-                        }
-                    }
                     MiniPlayerContentInternal(
                         song = currentSongNonNull,
-                        cornerRadiusAlb = miniAlbumCornerRadius,
+                        // Unused by the mini player (its cover is a fixed 10dp). It used to be derived
+                        // from the sheet's animated corner, which recomposed the mini player on every
+                        // frame of a drag for nothing.
+                        cornerRadiusAlb = MiniPlayerAlbumCornerRadius,
                         isPlaying = infrequentPlayerState.isPlaying,
                         isCastConnecting = isCastConnecting,
                         isPreparingPlayback = isPreparingPlayback,
                         onPlayPause = { playerViewModel.playPause() },
                         onPrevious = { playerViewModel.previousSong() },
                         onNext = { playerViewModel.nextSong() },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.miniPlayerContentInGrowingSheet()
                     )
                 }
             }
@@ -216,7 +215,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                         currentSheetState = currentSheetContentState,
                         carouselStyle = carouselStyle,
                         loadingTweaks = fullPlayerLoadingTweaks,
-                        isSheetDragGestureActive = isSheetDragGestureActive,
+                        isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
                         playerViewModel = playerViewModel,
                         currentPositionProvider = currentPositionProvider,
                         isPlayingProvider = isPlayingProvider,
@@ -245,6 +244,32 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                 }
             }
         }
+    }
+}
+
+private val MiniPlayerAlbumCornerRadius = 10.dp
+
+/**
+ * Lays the mini player row out at its own height and centres it in the sheet's growing content
+ * area, which is where `fillMaxSize()` plus the row's centred children put it before.
+ *
+ * With `fillMaxSize()` the row's height constraint changed on every frame of the drag, so the row
+ * and its two marquee texts (`SubcomposeLayout`s) were measured again each frame, also while the
+ * mini player was already fully faded out. Now the row's constraints stay the same and only its
+ * position changes.
+ */
+private fun Modifier.miniPlayerContentInGrowingSheet(): Modifier = layout { measurable, constraints ->
+    val rowHeight = if (constraints.hasBoundedHeight) {
+        minOf(MiniPlayerHeight.roundToPx(), constraints.maxHeight)
+    } else {
+        MiniPlayerHeight.roundToPx()
+    }
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = rowHeight, maxHeight = rowHeight)
+    )
+    val height = if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height
+    layout(placeable.width, height) {
+        placeable.placeRelative(0, (height - placeable.height) / 2)
     }
 }
 

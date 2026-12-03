@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.twilighty.lmusic.data.backup.model.BackupSection
+import com.twilighty.lmusic.data.crossfade.backupSmartCrossfadeDataStore
 import com.twilighty.lmusic.data.focus.backupFocusDataStore
 import com.twilighty.lmusic.data.garden.backupGardenDataStore
 import com.twilighty.lmusic.data.gestures.backupGesturesDataStore
@@ -74,6 +75,7 @@ object FeatureDataStores {
         FeatureStoreSpec("lmusic_noise", BackupSection.FEATURE_SETTINGS, all()) { it.backupNoiseDataStore },
         FeatureStoreSpec("lmusic_sleep", BackupSection.FEATURE_SETTINGS, all()) { it.backupSleepDataStore },
         FeatureStoreSpec("lmusic_smart_shuffle", BackupSection.FEATURE_SETTINGS, all()) { it.backupSmartShuffleDataStore },
+        FeatureStoreSpec("lmusic_smart_crossfade", BackupSection.FEATURE_SETTINGS, all()) { it.backupSmartCrossfadeDataStore },
         FeatureStoreSpec("lmusic_home", BackupSection.FEATURE_SETTINGS, all()) { it.backupHomeDataStore },
         FeatureStoreSpec("lmusic_updates", BackupSection.FEATURE_SETTINGS, only("weekly_check_enabled", "skipped_version")) { it.backupUpdateDataStore },
         FeatureStoreSpec("lmusic_living_artwork", BackupSection.FEATURE_SETTINGS, all()) { it.backupLivingArtworkDataStore },

@@ -13,7 +13,7 @@ class YouTubeMusicCoreTest {
     @Test
     fun `mergeCookies keeps the last value for a key`() {
         val merged = YouTubeMusicAuth.mergeCookies(
-            "SAPISID=old; HSID=1",
+            "SAPISID=old; HSID=1; SID=s",
             "SAPISID=new; SSID=2",
         )
         assertTrue(YouTubeMusicAuth.hasLoginCookie(merged))
@@ -25,7 +25,8 @@ class YouTubeMusicCoreTest {
     fun `login cookie requires a youtube session cookie`() {
         assertFalse(YouTubeMusicAuth.hasLoginCookie(""))
         assertFalse(YouTubeMusicAuth.hasLoginCookie("VISITOR_INFO1_LIVE=abc"))
-        assertTrue(YouTubeMusicAuth.hasLoginCookie("SAPISID=token; HSID=1"))
+        assertFalse(YouTubeMusicAuth.hasLoginCookie("SAPISID=token; HSID=1"))
+        assertTrue(YouTubeMusicAuth.hasLoginCookie("SAPISID=token; SID=s; HSID=1"))
         assertEquals("token", YouTubeMusicAuth.sapisid("HSID=1; SAPISID=token"))
     }
 

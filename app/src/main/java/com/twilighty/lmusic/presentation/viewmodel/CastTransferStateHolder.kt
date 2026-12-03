@@ -209,6 +209,7 @@ class CastTransferStateHolder @Inject constructor(
                 sessionSuspendedRecoveryJob?.cancel()
                 castStateHolder.setPendingCastRouteId(null)
                 castStateHolder.setCastConnecting(false)
+                castStateHolder.reportConnectionFailure(statusCode = error)
                 emitCastError("Couldn't connect to Cast device (error $error).")
             }
             override fun onSessionEnding(session: CastSession) { }
@@ -219,6 +220,7 @@ class CastTransferStateHolder @Inject constructor(
                 sessionSuspendedRecoveryJob?.cancel()
                 castStateHolder.setPendingCastRouteId(null)
                 castStateHolder.setCastConnecting(false)
+                castStateHolder.reportConnectionFailure(statusCode = error)
                 emitCastError("Cast session resume failed (error $error).")
             }
         }
@@ -494,6 +496,7 @@ class CastTransferStateHolder @Inject constructor(
             val castDeviceIpHint = resolveCastDeviceIp(session)
             if (!ensureHttpServerRunning(castDeviceIpHint)) {
                 castStateHolder.setCastConnecting(false)
+                castStateHolder.reportConnectionFailure(fallbackReason = CastFailureReason.LOCAL_SERVER)
                 onDisconnect?.invoke()
                 return@launch
             }
@@ -508,6 +511,13 @@ class CastTransferStateHolder @Inject constructor(
             
             if (serverAddress == null || currentQueue.isEmpty()) {
                 castStateHolder.setCastConnecting(false)
+                castStateHolder.reportConnectionFailure(
+                    fallbackReason = if (serverAddress == null) {
+                        CastFailureReason.LOCAL_SERVER
+                    } else {
+                        CastFailureReason.MEDIA_LOAD
+                    }
+                )
                 emitCastError("Cast setup is incomplete. Try reconnecting.")
                 return@launch
             }
@@ -543,6 +553,7 @@ class CastTransferStateHolder @Inject constructor(
                 Timber.tag(CAST_LOG_TAG).w("Cast player unavailable during transferPlayback.")
                 castStateHolder.setRemotePlaybackActive(false)
                 castStateHolder.setCastConnecting(false)
+                castStateHolder.reportConnectionFailure(fallbackReason = CastFailureReason.UNKNOWN)
                 emitCastError("Cast player is unavailable. Try reconnecting.")
                 sessionManager?.endCurrentSession(true)
                 return@launch
@@ -597,6 +608,7 @@ class CastTransferStateHolder @Inject constructor(
                             )
                             castStateHolder.setRemotePlaybackActive(false)
                             castStateHolder.setCastConnecting(false)
+                            castStateHolder.reportConnectionFailure(fallbackReason = CastFailureReason.MEDIA_LOAD)
                             val detailedMessage = detail?.takeIf { it.isNotBlank() }
                             emitCastError(
                                 if (detailedMessage != null) {

@@ -50,10 +50,10 @@ import com.twilighty.lmusic.LMusicApplication
 import com.twilighty.lmusic.MainActivity
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.jiosaavn.JioSaavnUris
+import com.twilighty.lmusic.data.CountedPlayStateHolder
 import com.twilighty.lmusic.data.model.PlayerInfo
 import com.twilighty.lmusic.data.model.PlaybackQueueItemSnapshot
 import com.twilighty.lmusic.data.model.PlaybackQueueSnapshot
-import com.twilighty.lmusic.data.preferences.EqualizerPreferencesRepository
 import com.twilighty.lmusic.data.preferences.ThemePreferencesRepository
 import com.twilighty.lmusic.data.preferences.UserPreferencesRepository
 import com.twilighty.lmusic.data.repository.MusicRepository
@@ -71,12 +71,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import com.twilighty.lmusic.data.equalizer.EqualizerManager
+import com.twilighty.lmusic.data.equalizer.EqualizerController
 import com.twilighty.lmusic.data.model.WidgetThemeColors
 import com.twilighty.lmusic.data.preferences.AlbumArtColorAccuracy
 import com.twilighty.lmusic.data.preferences.AlbumArtPaletteStyle
@@ -128,11 +130,9 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository
     @Inject
-    lateinit var equalizerPreferencesRepository: EqualizerPreferencesRepository
-    @Inject
     lateinit var themePreferencesRepository: ThemePreferencesRepository
     @Inject
-    lateinit var equalizerManager: EqualizerManager
+    lateinit var equalizerController: EqualizerController
     @Inject
     lateinit var colorSchemeProcessor: ColorSchemeProcessor
     @Inject
@@ -150,6 +150,16 @@ class MusicService : MediaLibraryService() {
     @Inject
     @AppScope
     lateinit var appScope: CoroutineScope
+    @Inject
+    lateinit var jioSaavnStreamProxy: com.twilighty.lmusic.data.jiosaavn.JioSaavnStreamProxy
+
+    // --- Playback error recovery ---
+    /** Song already retried once after a network error, so a second error skips it. */
+    private var playbackErrorRetriedMediaId: String? = null
+    /** Songs skipped in a row because they failed; playback stops at [MAX_CONSECUTIVE_PLAYBACK_FAILURES]. */
+    private var consecutivePlaybackFailures = 0
+    /** The error last handled; the same error can reach [playerListener] through more than one player. */
+    private var lastHandledPlaybackError: PlaybackException? = null
 
     private var replayGainEnabled = false
     private var replayGainUseAlbumGain = false
@@ -179,6 +189,7 @@ class MusicService : MediaLibraryService() {
     private var countedPlayCount = 0
     private var countedOriginalId: String? = null
     private var countedPlayListener: Player.Listener? = null
+    private var countedPlayPreviousRepeatMode = Player.REPEAT_MODE_OFF
     private val alarmManager by lazy {
         getSystemService(Context.ALARM_SERVICE) as AlarmManager
     }
@@ -204,6 +215,7 @@ class MusicService : MediaLibraryService() {
 
     companion object {
         private const val TAG = "MusicService_LMusic"
+        private const val MAX_CONSECUTIVE_PLAYBACK_FAILURES = 3
         const val NOTIFICATION_ID = 101
         const val ACTION_SLEEP_TIMER_EXPIRED = "com.twilighty.lmusic.ACTION_SLEEP_TIMER_EXPIRED"
         /** Sleep space: lower the volume from [EXTRA_SLEEP_FADE_START_AT] to [EXTRA_SLEEP_FADE_END_AT] (wall clock). */
@@ -439,37 +451,15 @@ class MusicService : MediaLibraryService() {
             }
         }
 
-        // Restore equalizer state from preferences and only attach audio effects when
-        // the user actually has at least one effect enabled for the current session.
+        // The equalizer runs inside the players' audio pipeline, which is fixed when a player is
+        // built: the engine rebuilds its players when the equalizer is switched on or off. It
+        // starts from the last saved value, so this normally changes nothing at startup.
         serviceScope.launch {
-            val eqEnabled = equalizerPreferencesRepository.equalizerEnabledFlow.first()
-            val presetName = equalizerPreferencesRepository.equalizerPresetFlow.first()
-            val customBands = equalizerPreferencesRepository.equalizerCustomBandsFlow.first()
-            val bassBoostEnabled = equalizerPreferencesRepository.bassBoostEnabledFlow.first()
-            val bassBoostStrength = equalizerPreferencesRepository.bassBoostStrengthFlow.first()
-            val virtualizerEnabled = equalizerPreferencesRepository.virtualizerEnabledFlow.first()
-            val virtualizerStrength = equalizerPreferencesRepository.virtualizerStrengthFlow.first()
-            val loudnessEnabled = equalizerPreferencesRepository.loudnessEnhancerEnabledFlow.first()
-            val loudnessStrength = equalizerPreferencesRepository.loudnessEnhancerStrengthFlow.first()
-
-            equalizerManager.restoreState(
-                eqEnabled, presetName, customBands,
-                bassBoostEnabled, bassBoostStrength,
-                virtualizerEnabled, virtualizerStrength,
-                loudnessEnabled, loudnessStrength
-            )
-
-            val sessionId = engine.getAudioSessionId()
-            if (sessionId != 0) {
-                equalizerManager.attachToAudioSessionIfNeeded(sessionId)
-            }
-
-            // Re-attach equalizer whenever the active audio session changes (e.g. crossfade)
-            engine.activeAudioSessionId.collect { newSessionId ->
-                if (newSessionId != 0) {
-                    equalizerManager.attachToAudioSessionIfNeeded(newSessionId)
-                }
-            }
+            equalizerController.awaitLoaded()
+            equalizerController.state
+                .map { it.enabled }
+                .distinctUntilChanged()
+                .collect { enabled -> engine.setEqualizerEnabled(enabled) }
         }
 
         serviceScope.launch {
@@ -1309,6 +1299,10 @@ class MusicService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = mediaSession?.player ?: engine.masterPlayer
+            if (isPlaying) {
+                // A song plays again, so earlier failures are no longer "in a row".
+                consecutivePlaybackFailures = 0
+            }
             Timber.tag(TAG).d("onIsPlayingChanged: $isPlaying. Duration: ${player.duration}, Seekable: ${player.isCurrentMediaItemSeekable}")
             syncLocalListeningStatsFromPlayer(player)
             runCatching { gestureController.onIsPlayingChanged(isPlaying) }
@@ -1442,6 +1436,10 @@ class MusicService : MediaLibraryService() {
                 stopNavidromePlaybackReporting()
             }
 
+            if (mediaItem?.mediaId != playbackErrorRetriedMediaId) {
+                playbackErrorRetriedMediaId = null
+            }
+
             val eotTargetSongId = endOfTrackTimerSongId
             if (!eotTargetSongId.isNullOrBlank()) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -1510,7 +1508,60 @@ class MusicService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            Timber.tag(TAG).e(error, "Error en el reproductor: ")
+            Timber.tag(TAG).e(error, "Player error")
+            handlePlaybackError(error)
+        }
+    }
+
+    /**
+     * Retries a streamed song once after a network error, otherwise skips to the next
+     * song and tells the user. Stops after [MAX_CONSECUTIVE_PLAYBACK_FAILURES] failures
+     * in a row so a dead connection or a broken queue cannot loop forever.
+     */
+    private fun handlePlaybackError(error: PlaybackException) {
+        val player = engine.masterPlayer
+        // Only act on errors from the local engine (not e.g. a cast session player),
+        // and only once per error even if it arrives through two listeners.
+        if (player.playerError !== error || lastHandledPlaybackError === error) return
+        lastHandledPlaybackError = error
+
+        val item = player.currentMediaItem ?: return
+        val uri = item.localConfiguration?.uri
+        val scheme = uri?.scheme?.lowercase()
+        val isRemote = scheme != null &&
+            (scheme in com.twilighty.lmusic.data.service.player.REMOTE_MEDIA_SCHEMES || scheme == "http" || scheme == "https")
+        val isNetworkError = error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+            error.errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..2999 // the 2xxx codes are I/O errors
+        // A reason the source gave (e.g. a DRM-only JioSaavn song) will not change on retry.
+        val sourceReason = uri?.let { runCatching { jioSaavnStreamProxy.lastFailureReason(it) }.getOrNull() }
+        val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "this song"
+
+        if (isRemote && isNetworkError && sourceReason == null && playbackErrorRetriedMediaId != item.mediaId) {
+            playbackErrorRetriedMediaId = item.mediaId
+            val position = player.currentPosition.coerceAtLeast(0L)
+            Timber.tag(TAG).w("Retrying %s once at %d ms after a network error", item.mediaId, position)
+            player.seekTo(player.currentMediaItemIndex, position)
+            player.prepare()
+            return
+        }
+
+        consecutivePlaybackFailures++
+        val reasonSuffix = sourceReason?.let { " ($it)" }.orEmpty()
+        if (consecutivePlaybackFailures >= MAX_CONSECUTIVE_PLAYBACK_FAILURES || !player.hasNextMediaItem()) {
+            consecutivePlaybackFailures = 0
+            player.pause()
+            showPlaybackErrorToast("Couldn't play $title$reasonSuffix")
+            return
+        }
+
+        showPlaybackErrorToast("Couldn't play $title$reasonSuffix, skipped")
+        player.seekToNextMediaItem()
+        player.prepare()
+    }
+
+    private fun showPlaybackErrorToast(message: String) {
+        serviceScope.launch(Dispatchers.Main) {
+            android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -3411,7 +3462,9 @@ class MusicService : MediaLibraryService() {
         countedPlayTarget = count
         countedPlayCount = 1
         countedOriginalId = currentItem.mediaId
+        countedPlayPreviousRepeatMode = player.repeatMode
         countedPlayActive = true
+        CountedPlayStateHolder.setActive(true)
 
         // Force repeat-one
         player.repeatMode = Player.REPEAT_MODE_ONE
@@ -3465,15 +3518,16 @@ class MusicService : MediaLibraryService() {
         countedPlayTarget = 0
         countedPlayCount = 0
         countedOriginalId = null
+        CountedPlayStateHolder.setActive(false)
 
         countedPlayListener?.let {
             engine.masterPlayer.removeListener(it)
         }
         countedPlayListener = null
 
-        // Restore normal repeat mode (OFF) only when not triggered by a user repeat-mode change
+        // Restore the user's repeat mode only when not triggered by a user repeat-mode change
         if (restoreRepeatMode) {
-            engine.masterPlayer.repeatMode = Player.REPEAT_MODE_OFF
+            engine.masterPlayer.repeatMode = countedPlayPreviousRepeatMode
         }
     }
 

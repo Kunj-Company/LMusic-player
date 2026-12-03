@@ -350,7 +350,18 @@ object YouTubeMusicParsers {
 
     private fun shelfTitle(renderer: JsonElement): String {
         val header = renderer.jsonObject["header"]
-        return header?.let { firstRun(it) }.orEmpty()
+        // Only the header's own title: the header also holds the "Play all" / "More" button and
+        // a strapline, whose runs would otherwise be glued onto the title ("Song mixesPlay all").
+        val title = header?.let { findKey(it, "title") } ?: renderer.jsonObject["title"]
+        return title?.let { firstRun(it) } ?: header?.let { firstRun(it) }.orEmpty()
+    }
+
+    private fun findKey(element: JsonElement, key: String): JsonElement? {
+        return when (element) {
+            is JsonObject -> element[key] ?: element.values.firstNotNullOfOrNull { findKey(it, key) }
+            is JsonArray -> element.firstNotNullOfOrNull { findKey(it, key) }
+            else -> null
+        }
     }
 
     private fun findContinuation(element: JsonElement): String? {

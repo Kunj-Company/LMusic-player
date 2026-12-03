@@ -18,7 +18,6 @@ import com.twilighty.lmusic.data.model.SortOption // Added import
 import com.twilighty.lmusic.data.model.FolderSource
 import com.twilighty.lmusic.data.model.LyricsSourcePreference
 import com.twilighty.lmusic.data.model.TransitionSettings
-import com.twilighty.lmusic.data.equalizer.EqualizerPreset // Added import
 import com.twilighty.lmusic.data.model.StorageFilter
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -125,6 +124,7 @@ constructor(
         val NAV_BAR_CORNER_RADIUS = intPreferencesKey("nav_bar_corner_radius")
         val NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         val NAV_BAR_COMPACT_MODE = booleanPreferencesKey("nav_bar_compact_mode")
+        val NAV_BAR_LIQUID_GLASS_EFFECTS = booleanPreferencesKey("nav_bar_liquid_glass_effects")
         val CAROUSEL_STYLE = stringPreferencesKey("carousel_style")
         val LIBRARY_NAVIGATION_MODE = stringPreferencesKey("library_navigation_mode")
         val LAUNCH_TAB = stringPreferencesKey("launch_tab")
@@ -176,30 +176,7 @@ constructor(
         val ARTIST_SETTINGS_RESCAN_REQUIRED =
                 booleanPreferencesKey("artist_settings_rescan_required")
 
-        // Equalizer Settings
-        val EQUALIZER_ENABLED = booleanPreferencesKey("equalizer_enabled")
-        val EQUALIZER_PRESET = stringPreferencesKey("equalizer_preset")
-        val EQUALIZER_CUSTOM_BANDS = stringPreferencesKey("equalizer_custom_bands")
-        val BASS_BOOST_STRENGTH = intPreferencesKey("bass_boost_strength")
-        val VIRTUALIZER_STRENGTH = intPreferencesKey("virtualizer_strength")
-        val BASS_BOOST_ENABLED = booleanPreferencesKey("bass_boost_enabled")
-        val VIRTUALIZER_ENABLED = booleanPreferencesKey("virtualizer_enabled")
-        val LOUDNESS_ENHANCER_ENABLED = booleanPreferencesKey("loudness_enhancer_enabled")
-        val LOUDNESS_ENHANCER_STRENGTH = intPreferencesKey("loudness_enhancer_strength")
-
-        // Dismissed Warning States
-        val BASS_BOOST_DISMISSED = booleanPreferencesKey("bass_boost_dismissed")
-        val VIRTUALIZER_DISMISSED = booleanPreferencesKey("virtualizer_dismissed")
-        val LOUDNESS_DISMISSED = booleanPreferencesKey("loudness_dismissed")
         val BACKUP_INFO_DISMISSED = booleanPreferencesKey("backup_info_dismissed")
-
-        // View Mode
-        // val IS_GRAPH_VIEW = booleanPreferencesKey("is_graph_view") // Deprecated
-        val VIEW_MODE = stringPreferencesKey("equalizer_view_mode")
-
-        // Custom Presets
-        val CUSTOM_PRESETS = stringPreferencesKey("custom_presets_json") // List<EqualizerPreset>
-        val PINNED_PRESETS = stringPreferencesKey("pinned_presets_json") // List<String> (names)
 
         // Library Sync
         val LAST_SYNC_TIMESTAMP = longPreferencesKey("last_sync_timestamp")
@@ -213,6 +190,7 @@ constructor(
         // Lyrics Source Preference
         val LYRICS_SOURCE_PREFERENCE = stringPreferencesKey("lyrics_source_preference")
         val AUTO_SCAN_LRC_FILES = booleanPreferencesKey("auto_scan_lrc_files")
+        val FIND_SYNCED_LYRICS_ONLINE = booleanPreferencesKey("find_synced_lyrics_online")
 
         // Developer Options
         val ALBUM_ART_QUALITY = stringPreferencesKey("album_art_quality")
@@ -300,10 +278,6 @@ constructor(
 
     suspend fun setBackupInfoDismissed(dismissed: Boolean) {
         dataStore.edit { preferences -> preferences[PreferencesKeys.BACKUP_INFO_DISMISSED] = dismissed }
-    }
-
-    enum class EqualizerViewMode {
-        SLIDERS, GRAPH, HYBRID
     }
 
     val crossfadeDurationFlow: Flow<Int> =
@@ -616,6 +590,21 @@ constructor(
     suspend fun setAutoScanLrcFiles(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_SCAN_LRC_FILES] = enabled
+        }
+    }
+
+    /**
+     * Whether a library song without timed lyrics is looked up online when it plays. On by default.
+     * Streamed songs are not affected: they have no other place to get lyrics from.
+     */
+    val findSyncedLyricsOnlineFlow: Flow<Boolean> =
+            dataStore.data.map { preferences ->
+                preferences[PreferencesKeys.FIND_SYNCED_LYRICS_ONLINE] ?: true
+            }
+
+    suspend fun setFindSyncedLyricsOnline(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIND_SYNCED_LYRICS_ONLINE] = enabled
         }
     }
 
@@ -1332,6 +1321,18 @@ constructor(
     suspend fun setNavBarCompactMode(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.NAV_BAR_COMPACT_MODE] = enabled
+        }
+    }
+
+    /** Refraction and squish on the bottom bar. Costs GPU, so it is off unless the user turns it on. */
+    val navBarLiquidGlassEffectsFlow: Flow<Boolean> =
+            dataStore.data.map { preferences ->
+                preferences[PreferencesKeys.NAV_BAR_LIQUID_GLASS_EFFECTS] ?: false
+            }
+
+    suspend fun setNavBarLiquidGlassEffects(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.NAV_BAR_LIQUID_GLASS_EFFECTS] = enabled
         }
     }
 

@@ -132,15 +132,6 @@
         <item>2020 年代</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">重置预设</string>
-    <string name="presentation_batch_e_reset_presets_message">这将恢复默认的预设顺序和可见性。要继续吗？</string>
-    <string name="presentation_batch_e_manage_presets_title">管理预设</string>
-    <string name="presentation_batch_e_presets_drag_hint">拖动以重新排序 • 点击眼睛图标以显示或隐藏</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">恢复默认</string>
-    <string name="presentation_batch_e_cd_visible">可见</string>
-    <string name="presentation_batch_e_cd_hidden">隐藏</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">每日合辑的生成方式</string>
     <string name="presentation_batch_e_daily_mix_how_body">你的每日合辑会基于你最喜欢和最常播放的歌曲构建。我们也会加入你喜欢的艺术家和流派中的曲目，帮助你发现新音乐。</string>

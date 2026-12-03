@@ -8,6 +8,7 @@ import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import com.twilighty.lmusic.data.database.EngagementDao
 import com.twilighty.lmusic.data.database.SongEngagementEntity
+import com.twilighty.lmusic.data.model.OfflineSongFilter
 import com.twilighty.lmusic.data.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -387,11 +388,13 @@ class DailyMixManager @Inject constructor(
         return combined.take(limit.coerceAtMost(combined.size))
     }
 
+    /** Home's "Your mix". Only songs on the phone are used; with too few, the mix is shorter. */
     suspend fun generateYourMix(
-        allSongs: List<Song>,
+        librarySongs: List<Song>,
         favoriteSongIds: Set<String> = emptySet(),
         limit: Int = 60
     ): List<Song> {
+        val allSongs = OfflineSongFilter.filter(librarySongs)
         if (allSongs.isEmpty()) {
             return emptyList()
         }

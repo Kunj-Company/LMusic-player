@@ -128,15 +128,6 @@
         <item>Années 2020</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">Réinitialiser les préréglages</string>
-    <string name="presentation_batch_e_reset_presets_message">Cela restaurera l\'ordre et la visibilité par défaut des préréglages. Continuer ?</string>
-    <string name="presentation_batch_e_manage_presets_title">Gérer les préréglages</string>
-    <string name="presentation_batch_e_presets_drag_hint">Faites glisser pour réorganiser • Appuyez sur l\'œil pour afficher ou masquer</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">Réinitialiser par défaut</string>
-    <string name="presentation_batch_e_cd_visible">Visible</string>
-    <string name="presentation_batch_e_cd_hidden">Masqué</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Comment votre Daily Mix est construit</string>
     <string name="presentation_batch_e_daily_mix_how_body">Votre Daily Mix est construit à partir de vos chansons préférées et les plus écoutées. Nous ajoutons également des pistes d\'artistes et de genres que vous aimez pour vous faire découvrir de nouvelles musiques.</string>

@@ -64,6 +64,7 @@ class MusicRepositoryImplTest {
         )
         every { mockMusicDao.getAllArtistsRaw() } returns flowOf(dummyArtists)
         coEvery { mockMusicDao.getDistinctParentDirectories() } returns listOf("/music/folder1", "/music/folder2")
+        every { mockMusicDao.observeDistinctParentDirectories() } returns flowOf(listOf("/music/folder1", "/music/folder2"))
         every { mockTelegramCacheManagerProvider.get() } returns mockTelegramCacheManager
         every { mockTelegramRepositoryProvider.get() } returns mockTelegramRepository
 
@@ -142,6 +143,7 @@ class MusicRepositoryImplTest {
         every { mockUserPreferencesRepository.initialSetupDoneFlow } returns flowOf(true) // No es suspend
         every { mockUserPreferencesRepository.isFolderFilterActiveFlow } returns flowOf(true)
         coEvery { mockMusicDao.getDistinctParentDirectories() } returns listOf("/allowed/path", "/forbidden/path")
+        every { mockMusicDao.observeDistinctParentDirectories() } returns flowOf(listOf("/allowed/path", "/forbidden/path"))
 
         val result: List<Song> = musicRepository.getAudioFiles().first()
 

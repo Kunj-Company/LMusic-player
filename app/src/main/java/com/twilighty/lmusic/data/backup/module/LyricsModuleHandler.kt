@@ -14,7 +14,8 @@ import javax.inject.Singleton
 @Singleton
 class LyricsModuleHandler @Inject constructor(
     private val lyricsDao: LyricsDao,
-    @BackupGson private val gson: Gson
+    @BackupGson private val gson: Gson,
+    private val remapper: RestoreSongIdRemapper = RestoreSongIdRemapper()
 ) : BackupModuleHandler {
 
     override val section = BackupSection.LYRICS
@@ -29,11 +30,17 @@ class LyricsModuleHandler @Inject constructor(
 
     override suspend fun snapshot(): String = export()
 
-    override suspend fun restore(payload: String) = withContext(Dispatchers.IO) {
+    override suspend fun restore(payload: String) = restoreEntries(payload, remap = true)
+
+    // A rollback snapshot already holds this device's ids.
+    override suspend fun rollback(snapshot: String) = restoreEntries(snapshot, remap = false)
+
+    private suspend fun restoreEntries(payload: String, remap: Boolean) = withContext(Dispatchers.IO) {
         val type = TypeToken.getParameterized(List::class.java, LyricsEntity::class.java).type
-        val lyrics: List<LyricsEntity> = gson.fromJson(payload, type)
+        val parsed: List<LyricsEntity> = gson.fromJson<List<LyricsEntity>>(payload, type).orEmpty()
+        val lyrics = if (!remap) parsed else parsed.mapNotNull { entry ->
+            remapper.resolve(entry.songId.toString())?.toLongOrNull()?.let { entry.copy(songId = it) }
+        }.distinctBy { it.songId }
         lyricsDao.replaceAll(lyrics)
     }
-
-    override suspend fun rollback(snapshot: String) = restore(snapshot)
 }

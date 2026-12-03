@@ -9,7 +9,9 @@ data class BackupManifest(
     val modules: Map<String, BackupModuleInfo> = emptyMap()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 3
+        // 5: feature settings + activity history; 6: song library, skip history, streaming settings.
+        // Every section added since v1 is optional, so older files still validate and restore.
+        const val CURRENT_SCHEMA_VERSION = 6
         const val MIN_SUPPORTED_VERSION = 1
         const val MANIFEST_FILENAME = "manifest.json"
     }

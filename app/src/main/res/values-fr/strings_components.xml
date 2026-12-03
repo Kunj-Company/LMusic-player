@@ -33,11 +33,7 @@
     <string name="offline_screen_title">Vous êtes hors ligne</string>
     <string name="offline_screen_message">Veuillez vérifier votre connexion Internet et réessayer pour accéder à ce contenu.</string>
 
-    <!-- Equalizer preset dialogs -->
-    <string name="equalizer_save_custom_preset_title">Enregistrer le préréglage personnalisé</string>
-    <string name="equalizer_save_custom_preset_body">Entrez un nom pour votre préréglage d\'égaliseur personnalisé.</string>
-    <string name="equalizer_preset_name_label">Nom du préréglage</string>
-    <string name="equalizer_rename_preset_title">Renommer le préréglage</string>
+    <!-- Name dialogs -->
     <string name="error_name_empty">Le nom ne peut pas être vide</string>
     <string name="action_save">Enregistrer</string>
     <string name="action_rename">Renommer</string>

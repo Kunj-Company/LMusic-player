@@ -81,12 +81,12 @@ fun GestureSettingsSection(viewModel: GestureSettingsViewModel = hiltViewModel()
             leadingIcon = { GestureIcon(R.drawable.rounded_favorite_24) }
         )
         SwitchSettingItem(
-            title = "Shake to shuffle",
-            subtitle = "Shake while music plays to shuffle and jump to a random song. Works with the screen off too: then give two firm shakes. Ignored in a pocket or bag$motionSubtitleSuffix",
+            title = "Shake for next song",
+            subtitle = "Shake while music plays to skip to the next song. Works with the screen off too: then shake a little harder and longer. Ignored in a pocket or bag$motionSubtitleSuffix",
             checked = settings.shakeToShuffle && hasMotionSensor,
             enabled = hasMotionSensor,
             onCheckedChange = { viewModel.setShakeToShuffle(it) },
-            leadingIcon = { GestureIcon(R.drawable.rounded_shuffle_24) }
+            leadingIcon = { GestureIcon(R.drawable.rounded_skip_next_24) }
         )
         if (settings.shakeToShuffle && hasMotionSensor) {
             ShakeSensitivityCard(
@@ -161,7 +161,7 @@ private fun ShakeSensitivityCard(selected: ShakeSensitivity, onSelect: (ShakeSen
                     Text(
                         text = when (selected) {
                             ShakeSensitivity.LOW -> "Only a firm shake counts"
-                            ShakeSensitivity.MEDIUM -> "Two quick shakes"
+                            ShakeSensitivity.MEDIUM -> "A quick back-and-forth shake"
                             ShakeSensitivity.HIGH -> "A light shake is enough"
                         },
                         style = MaterialTheme.typography.bodyMedium,

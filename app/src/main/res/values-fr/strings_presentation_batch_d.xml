@@ -63,32 +63,6 @@
     <string name="presentation_batch_d_mashup_deck_2">Platine 2</string>
     <string name="presentation_batch_d_mashup_select_song_title">Sélectionner une chanson</string>
 
-    <!-- EqualizerScreen -->
-    <string name="presentation_batch_d_eq_change_view_mode_cd">Changer le mode d\'affichage</string>
-    <string name="presentation_batch_d_eq_disable_cd">Désactiver l\'égaliseur</string>
-    <string name="presentation_batch_d_eq_enable_cd">Activer l\'égaliseur</string>
-    <string name="presentation_batch_d_eq_edit_tab_title">Modifier</string>
-    <string name="presentation_batch_d_eq_edit_presets_cd">Modifier les préréglages</string>
-    <string name="presentation_batch_d_eq_custom_preset_cd">Préréglage personnalisé</string>
-    <string name="presentation_batch_d_eq_presets_cd">Préréglages</string>
-    <string name="presentation_batch_d_action_update">Mettre à jour</string>
-    <string name="presentation_batch_d_eq_bass_boost">Amplification des basses</string>
-    <string name="presentation_batch_d_eq_virtualizer">Virtualiseur</string>
-    <string name="presentation_batch_d_eq_loudness">Volume sonore</string>
-    <string name="presentation_batch_d_eq_effect_not_supported">Non pris en charge</string>
-    <string name="presentation_batch_d_eq_effect_not_supported_device">Non pris en charge sur cet appareil</string>
-    <string name="presentation_batch_d_eq_volume">Volume</string>
-    <string name="presentation_batch_d_eq_frequency_response">Réponse en fréquence</string>
-    <string name="presentation_batch_d_eq_unit_hz">Hz</string>
-    <string name="presentation_batch_d_eq_band_bass">Basses</string>
-    <string name="presentation_batch_d_eq_band_low_mids">Bas médiums</string>
-    <string name="presentation_batch_d_eq_band_high_mids">Hauts médiums</string>
-    <string name="presentation_batch_d_eq_band_treble">Aigus</string>
-    <string name="presentation_batch_d_eq_band_bass_low">Basses / Graves</string>
-    <string name="presentation_batch_d_eq_band_mid_high">Médiums / Aigus</string>
-    <string name="presentation_batch_d_eq_page_n">Page %1$d</string>
-    <string name="presentation_batch_d_eq_reset_duration_cd">Réinitialiser la durée</string>
-
     <!-- EditTransitionScreen -->
     <string name="presentation_batch_d_transition_snackbar_using_global">Utilisation des paramètres globaux par défaut</string>
     <string name="presentation_batch_d_transition_snackbar_saved">Modifications enregistrées avec succès</string>

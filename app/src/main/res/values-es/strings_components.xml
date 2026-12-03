@@ -33,11 +33,7 @@
     <string name="offline_screen_title">Sin conexión</string>
     <string name="offline_screen_message">Comprueba tu conexión a internet e inténtalo de nuevo para acceder a este contenido.</string>
 
-    <!-- Equalizer preset dialogs -->
-    <string name="equalizer_save_custom_preset_title">Guardar preset personalizado</string>
-    <string name="equalizer_save_custom_preset_body">Escribe un nombre para tu preset del ecualizador.</string>
-    <string name="equalizer_preset_name_label">Nombre del preset</string>
-    <string name="equalizer_rename_preset_title">Renombrar preset</string>
+    <!-- Name dialogs -->
     <string name="error_name_empty">El nombre no puede estar vacío</string>
     <string name="action_save">Guardar</string>
     <string name="action_rename">Renombrar</string>

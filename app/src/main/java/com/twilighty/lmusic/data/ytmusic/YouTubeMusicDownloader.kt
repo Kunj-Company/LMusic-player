@@ -1,5 +1,6 @@
 package com.twilighty.lmusic.data.ytmusic
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
@@ -64,9 +65,31 @@ class YouTubeMusicDownloader @Inject constructor(
         scope.launch {
             // One download at a time, so taps on several songs do not race each other.
             queue.withLock {
+                // Songs whose file is still there are not downloaded again.
+                val (alreadySaved, pending) = tracks.partition { track ->
+                    val uri = savedFiles.getString(track.videoId, null)
+                        // No record (new install, cleared data): adopt a file that is already there.
+                        ?: findExistingFile(downloadFileNames(track))?.also { found ->
+                            savedFiles.edit().putString(track.videoId, found).apply()
+                            _savedVideoIds.value = _savedVideoIds.value + track.videoId
+                        }
+                        ?: return@partition false
+                    fileExists(uri).also { exists ->
+                        if (!exists) {
+                            savedFiles.edit().remove(track.videoId).apply()
+                            _savedVideoIds.value = _savedVideoIds.value - track.videoId
+                        }
+                    }
+                }
+                val skippedNote = if (alreadySaved.isEmpty()) "" else ", ${alreadySaved.size} already downloaded"
+                if (pending.isEmpty()) {
+                    _status.value = if (tracks.size == 1) "${tracks.first().title} is already downloaded"
+                    else "${alreadySaved.size} already downloaded"
+                    return@withLock
+                }
                 var saved = 0
-                tracks.forEachIndexed { index, track ->
-                    val label = if (tracks.size == 1) track.title else "${track.title} (${index + 1}/${tracks.size})"
+                pending.forEachIndexed { index, track ->
+                    val label = if (pending.size == 1) track.title else "${track.title} (${index + 1}/${pending.size})"
                     _status.value = "Downloading $label"
                     _activeVideoId.value = track.videoId
                     runCatching { download(track) { percent -> _status.value = "Downloading $label · $percent%" } }
@@ -83,9 +106,9 @@ class YouTubeMusicDownloader @Inject constructor(
                 _activeVideoId.value = null
                 if (saved > 0) syncManager.incrementalSync()
                 _status.value = when {
-                    tracks.size == 1 && saved == 1 -> "Saved ${tracks.first().title}"
-                    tracks.size == 1 -> _status.value
-                    else -> "Saved $saved of ${tracks.size}"
+                    pending.size == 1 && saved == 1 -> "Saved ${pending.first().title}$skippedNote"
+                    pending.size == 1 -> _status.value + skippedNote
+                    else -> "Saved $saved of ${pending.size}$skippedNote"
                 }
             }
         }
@@ -100,8 +123,10 @@ class YouTubeMusicDownloader @Inject constructor(
         scope.launch {
             val uri = savedFiles.getString(videoId, null)
             val removed = uri == null || runCatching {
-                context.contentResolver.delete(android.net.Uri.parse(uri), null, null)
-            }.onFailure { Timber.w(it, "Could not delete the download of $videoId") }.isSuccess
+                val rows = context.contentResolver.delete(android.net.Uri.parse(uri), null, null)
+                // Nothing deleted counts as removed only when the file is already gone.
+                rows > 0 || !fileExists(uri)
+            }.onFailure { Timber.w(it, "Could not delete the download of $videoId") }.getOrDefault(false)
             if (!removed) {
                 _status.value = "Could not remove $title"
                 return@launch
@@ -111,6 +136,33 @@ class YouTubeMusicDownloader @Inject constructor(
             syncManager.incrementalSync()
             _status.value = "Removed $title"
         }
+    }
+
+    /** Whether a saved download's MediaStore entry still exists. Unknown counts as existing. */
+    private fun fileExists(uri: String): Boolean = runCatching {
+        context.contentResolver.query(android.net.Uri.parse(uri), arrayOf(MediaStore.Audio.Media._ID), null, null, null)
+            ?.use { it.count > 0 } ?: false
+    }.getOrDefault(true)
+
+    /** A file with this song's name already in the download folder, for example from before a reinstall. */
+    private fun findExistingFile(names: List<String>): String? = runCatching {
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        context.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.Audio.Media._ID),
+            "${MediaStore.Audio.Media.RELATIVE_PATH} = ? AND ${MediaStore.Audio.Media.DISPLAY_NAME} IN (${names.joinToString(",") { "?" }})",
+            arrayOf("$DOWNLOAD_FOLDER/") + names,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) ContentUris.withAppendedId(collection, cursor.getLong(0)).toString() else null
+        }
+    }.getOrNull()
+
+    /** The names a download of this song can have: tagged Opus, or the WebM kept when remuxing fails. */
+    private fun downloadFileNames(track: YouTubeMusicTrack): List<String> {
+        val stem = YouTubeMusicFormats.downloadSpec(track.title, track.artist, YouTubeMusicFormats.OGG_OPUS_MIME)
+            .fileName.substringBeforeLast('.')
+        return listOf("$stem.opus", "$stem.webm")
     }
 
     private fun forgetMissingFiles() {
@@ -222,7 +274,7 @@ class YouTubeMusicDownloader @Inject constructor(
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, spec.fileName)
             put(MediaStore.Audio.Media.MIME_TYPE, spec.mimeType)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/LMusic/YouTube Music")
+            put(MediaStore.Audio.Media.RELATIVE_PATH, DOWNLOAD_FOLDER)
             put(MediaStore.Audio.Media.TITLE, track.title)
             put(MediaStore.Audio.Media.ARTIST, YouTubeMusicUris.artistName(track))
             put(MediaStore.Audio.Media.ALBUM, YouTubeMusicUris.albumName(track))
@@ -246,6 +298,7 @@ class YouTubeMusicDownloader @Inject constructor(
     }
 
     private companion object {
+        val DOWNLOAD_FOLDER = "${Environment.DIRECTORY_MUSIC}/LMusic/YouTube Music"
         const val CHUNK_BYTES = 4L * 1024 * 1024
         const val DOWNLOADS_PREFS = "ytmusic_downloads"
         const val DOWNLOAD_COVER_SIZE = 1200

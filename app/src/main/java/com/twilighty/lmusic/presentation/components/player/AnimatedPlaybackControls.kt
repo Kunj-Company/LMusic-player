@@ -154,7 +154,7 @@ fun AnimatedPlaybackControls(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = "Anterior",
+                    contentDescription = androidx.compose.ui.res.stringResource(com.twilighty.lmusic.R.string.cd_previous_track),
                     tint = tintPreviousIcon,
                     modifier = Modifier.size(iconSize)
                 )
@@ -223,7 +223,7 @@ fun AnimatedPlaybackControls(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Siguiente",
+                    contentDescription = androidx.compose.ui.res.stringResource(com.twilighty.lmusic.R.string.cd_next_track),
                     tint = tintNextIcon,
                     modifier = Modifier.size(iconSize)
                 )
@@ -245,7 +245,7 @@ private fun MorphingPlayPauseIcon(
     ) { playing ->
         Icon(
             imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = if (playing) "Pausar" else "Reproducir",
+            contentDescription = androidx.compose.ui.res.stringResource(if (playing) com.twilighty.lmusic.R.string.cd_pause else com.twilighty.lmusic.R.string.cd_play),
             tint = tint,
             modifier = Modifier.size(size)
         )

@@ -2,6 +2,10 @@ package com.twilighty.lmusic.data.ytmusic
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,7 +46,8 @@ class YouTubeMusicRepository @Inject constructor(
     }.also { encrypted ->
         migrateLegacySession(context, encrypted)
     }
-    private val api = YouTubeMusicApi(okHttpClient)
+    private val sessionLock = Any()
+    private val api = YouTubeMusicApi(okHttpClient, ::onCookiesRefreshed)
     private val streamFinder = YouTubeMusicStreamFinder(api)
     /** The client behind each song's current URL, so a refused URL rests that client. */
     private val streamClients = ConcurrentHashMap<String, String>()
@@ -102,34 +107,102 @@ class YouTubeMusicRepository @Inject constructor(
         streamClients.remove(videoId)?.let(streamFinder::markClientFailed)
     }
 
+    /**
+     * Checks the captured session with YouTube (account menu) and saves it with the real
+     * account name. Throws, and saves nothing, when YouTube does not accept it.
+     */
+    suspend fun signIn(session: YouTubeMusicSession): YouTubeMusicAccountInfo {
+        val candidate = session.copy(
+            cookie = YouTubeMusicAuth.mergeCookies(session.cookie),
+            dataSyncId = YouTubeMusicAuth.normalizeDataSyncId(session.dataSyncId),
+            // The guest visitor id from before sign-in would tie requests to the guest;
+            // readySession() fetches a fresh one with the cookie.
+            visitorData = "",
+        )
+        if (!candidate.isLoggedIn) throw IllegalStateException("Sign in on YouTube Music first")
+        val account = api.accountMenu(candidate)
+        saveSession(
+            candidate.copy(
+                accountName = account.name,
+                accountEmail = account.email,
+                accountHandle = account.handle,
+                accountPhotoUrl = account.photoUrl,
+            )
+        )
+        return account
+    }
+
     fun saveSession(session: YouTubeMusicSession) {
-        val sanitized = session.copy(cookie = YouTubeMusicAuth.mergeCookies(session.cookie))
+        val sanitized = session.copy(
+            cookie = YouTubeMusicAuth.mergeCookies(session.cookie),
+            dataSyncId = YouTubeMusicAuth.normalizeDataSyncId(session.dataSyncId),
+        )
         if (!sanitized.isLoggedIn) {
             throw IllegalStateException("Sign in on YouTube Music first, then tap Done")
         }
-        prefs.edit()
-            .putString(KEY_COOKIE, sanitized.cookie)
-            .putString(KEY_VISITOR, sanitized.visitorData)
-            .putString(KEY_SYNC, sanitized.dataSyncId)
-            .putString(KEY_PO, sanitized.poToken)
-            .putString(KEY_NAME, sanitized.accountName)
-            .putString(KEY_EMAIL, sanitized.accountEmail)
-            .apply()
-        _session.value = sanitized
+        synchronized(sessionLock) {
+            prefs.edit()
+                .putString(KEY_COOKIE, sanitized.cookie)
+                .putString(KEY_VISITOR, sanitized.visitorData)
+                .putString(KEY_SYNC, sanitized.dataSyncId)
+                .putString(KEY_PO, sanitized.poToken)
+                .putString(KEY_NAME, sanitized.accountName)
+                .putString(KEY_EMAIL, sanitized.accountEmail)
+                .putString(KEY_HANDLE, sanitized.accountHandle)
+                .putString(KEY_PHOTO, sanitized.accountPhotoUrl)
+                .putString(KEY_SESSION_INDEX, sanitized.sessionIndex)
+                .apply()
+            _session.value = sanitized
+        }
     }
 
     fun logout() {
-        prefs.edit().clear().apply()
+        synchronized(sessionLock) {
+            prefs.edit().clear().apply()
+            _session.value = YouTubeMusicSession()
+        }
         streamClients.clear()
         streamCache.clear()
-        _session.value = YouTubeMusicSession()
+        clearWebViewSession()
+    }
+
+    /** Signing in again (or as someone else) must start from a clean WebView, not the old account. */
+    private fun clearWebViewSession() {
+        val clear = Runnable {
+            runCatching {
+                CookieManager.getInstance().apply {
+                    removeAllCookies(null)
+                    flush()
+                }
+                WebStorage.getInstance().deleteAllData()
+            }.onFailure { Timber.w(it, "Could not clear the YouTube Music WebView session") }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) clear.run() else Handler(Looper.getMainLooper()).post(clear)
+    }
+
+    /** YouTube rotated some cookies in a response: keep them, or the session goes stale. */
+    private fun onCookiesRefreshed(requestCookie: String, freshCookies: String) {
+        synchronized(sessionLock) {
+            val current = _session.value
+            // Ignore replies to requests from another account (sign-in check) or after logout.
+            if (!current.isLoggedIn) return
+            if (YouTubeMusicAuth.sapisid(current.cookie) != YouTubeMusicAuth.sapisid(requestCookie)) return
+            val merged = YouTubeMusicAuth.mergeCookies(current.cookie, freshCookies)
+            if (merged == current.cookie || !YouTubeMusicAuth.hasLoginCookie(merged)) return
+            prefs.edit().putString(KEY_COOKIE, merged).apply()
+            _session.value = current.copy(cookie = merged)
+        }
     }
 
     suspend fun home(): YouTubeMusicBrowsePage =
         YouTubeMusicParsers.parseBrowse(api.browse(readySession(), HOME))
 
-    suspend fun library(): YouTubeMusicBrowsePage =
-        YouTubeMusicParsers.parseBrowse(api.browse(readySession(), LIBRARY))
+    suspend fun library(): YouTubeMusicBrowsePage {
+        val session = readySession()
+        val raw = api.browse(session, LIBRARY)
+        if (session.isLoggedIn && YouTubeMusicAuth.reportsLoggedOut(raw)) throw YouTubeMusicSessionExpiredException()
+        return YouTubeMusicParsers.parseBrowse(raw)
+    }
 
     /**
      * YouTube Music results, then plain YouTube videos that the music catalog does not
@@ -292,10 +365,17 @@ class YouTubeMusicRepository @Inject constructor(
         if (current.visitorData.isNotBlank()) return current
         val visitor = runCatching { api.fetchVisitorData(current.cookie) }.getOrNull().orEmpty()
         if (visitor.isBlank()) return current
-        val updated = current.copy(visitorData = visitor)
-        prefs.edit().putString(KEY_VISITOR, visitor).apply()
-        _session.value = updated
-        return updated
+        synchronized(sessionLock) {
+            val latest = _session.value
+            // Signed in or out meanwhile: that visitor id belongs to the other session.
+            if (latest.cookie != current.cookie && YouTubeMusicAuth.sapisid(latest.cookie) != YouTubeMusicAuth.sapisid(current.cookie)) {
+                return latest
+            }
+            val updated = latest.copy(visitorData = visitor)
+            prefs.edit().putString(KEY_VISITOR, visitor).apply()
+            _session.value = updated
+            return updated
+        }
     }
 
     private fun migrateLegacySession(context: Context, target: SharedPreferences) {
@@ -321,6 +401,9 @@ class YouTubeMusicRepository @Inject constructor(
         poToken = prefs.getString(KEY_PO, "").orEmpty(),
         accountName = prefs.getString(KEY_NAME, "").orEmpty(),
         accountEmail = prefs.getString(KEY_EMAIL, "").orEmpty(),
+        accountHandle = prefs.getString(KEY_HANDLE, "").orEmpty(),
+        accountPhotoUrl = prefs.getString(KEY_PHOTO, "").orEmpty(),
+        sessionIndex = prefs.getString(KEY_SESSION_INDEX, "").orEmpty(),
     )
 
     private class CachedStream(val stream: YouTubeMusicStream, val expiresAtMs: Long)
@@ -334,6 +417,9 @@ class YouTubeMusicRepository @Inject constructor(
         const val KEY_PO = "po_token"
         const val KEY_NAME = "name"
         const val KEY_EMAIL = "email"
+        const val KEY_HANDLE = "handle"
+        const val KEY_PHOTO = "photo"
+        const val KEY_SESSION_INDEX = "session_index"
         const val HOME = "FEmusic_home"
         const val LIBRARY = "FEmusic_liked_playlists"
         const val MAX_CONTINUATIONS = 20

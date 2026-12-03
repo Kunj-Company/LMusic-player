@@ -83,6 +83,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.twilighty.lmusic.R
+import com.twilighty.lmusic.data.model.OfflineSongFilter
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.data.preferences.CollagePattern
 import com.twilighty.lmusic.presentation.components.AlbumArtCollage
@@ -157,9 +158,19 @@ fun HomeScreen(
     }
     val statsViewModel: StatsViewModel = hiltViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-    val dailyMixSongs by playerViewModel.dailyMixSongs.collectAsStateWithLifecycle()
-    val curatedYourMixSongs by playerViewModel.yourMixSongs.collectAsStateWithLifecycle()
-    val homeMixPreviewSongs by playerViewModel.homeMixPreviewSongs.collectAsStateWithLifecycle()
+    // Your mix and Daily mix are local only: added files and downloads, never streams.
+    val allDailyMixSongs by playerViewModel.dailyMixSongs.collectAsStateWithLifecycle()
+    val allCuratedYourMixSongs by playerViewModel.yourMixSongs.collectAsStateWithLifecycle()
+    val allHomeMixPreviewSongs by playerViewModel.homeMixPreviewSongs.collectAsStateWithLifecycle()
+    val dailyMixSongs = remember(allDailyMixSongs) {
+        OfflineSongFilter.filter(allDailyMixSongs).toImmutableList()
+    }
+    val curatedYourMixSongs = remember(allCuratedYourMixSongs) {
+        OfflineSongFilter.filter(allCuratedYourMixSongs).toImmutableList()
+    }
+    val homeMixPreviewSongs = remember(allHomeMixPreviewSongs) {
+        OfflineSongFilter.filter(allHomeMixPreviewSongs).toImmutableList()
+    }
     val playbackHistory by playerViewModel.playbackHistory.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 

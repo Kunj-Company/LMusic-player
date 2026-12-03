@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Repeat
@@ -524,6 +525,9 @@ fun QueueBottomSheet(
 
     LaunchedEffect(reorderableState.isAnyItemDragging) {
         if (!reorderableState.isAnyItemDragging) {
+            // A handle that left the list mid-drag never reports its stop; a stuck flag would
+            // switch off list scrolling and the list's drag-to-close.
+            reorderHandleInUse = false
             val fromIndex = lastMovedFrom
             val toIndex = lastMovedTo
 
@@ -600,8 +604,13 @@ fun QueueBottomSheet(
                 if (updatedIsReordering || updatedReorderHandleInUse) return Offset.Zero
 
                 if (draggingSheetFromList && available.y < 0f) {
-                    finalizeListDrag()
-                    return Offset.Zero
+                    // Finger turned back up: raise the sheet first, and give the list whatever
+                    // is left once the sheet is fully open again.
+                    val consumedY = available.y.coerceAtLeast(-listDragAccumulated.coerceAtLeast(0f))
+                    listDragAccumulated += consumedY
+                    if (consumedY != 0f) updatedOnQueueDrag(consumedY)
+                    if (listDragAccumulated <= 0f) finalizeListDrag()
+                    return Offset(0f, consumedY)
                 }
 
                 if (draggingSheetFromList) {
@@ -610,13 +619,11 @@ fun QueueBottomSheet(
                     return available
                 }
 
-                if (available.y > 0 && updatedCanDragSheet) {
-                    if (!draggingSheetFromList) {
-                        draggingSheetFromList = true
-                        listDragAccumulated = 0f
-                        updatedOnQueueDragStart()
-                    }
-                    listDragAccumulated += available.y
+                // Only a finger may start pulling the sheet; a list fling that reaches the top must not.
+                if (available.y > 0 && updatedCanDragSheet && source == NestedScrollSource.UserInput) {
+                    draggingSheetFromList = true
+                    listDragAccumulated = available.y
+                    updatedOnQueueDragStart()
                     updatedOnQueueDrag(available.y)
                     return Offset(0f, available.y)
                 }
@@ -628,8 +635,9 @@ fun QueueBottomSheet(
                 if (updatedIsReordering || updatedReorderHandleInUse) return Velocity.Zero
 
                 if (draggingSheetFromList && available.y < 0f) {
+                    // The sheet settles on its own; don't also fling the list.
                     finalizeListDrag(available.y)
-                    return Velocity.Zero
+                    return available
                 }
 
                 if (available.y > 0 && updatedCanDragSheet) {
@@ -666,35 +674,34 @@ fun QueueBottomSheet(
         }
     }
 
+    // Never switched off (not even while reordering): the header must always close the sheet.
     val directSheetDragModifier =
-        if (updatedIsReordering || updatedReorderHandleInUse) {
-            Modifier
-        } else {
-            Modifier.pointerInput(updatedOnQueueDragStart, updatedOnQueueDrag, updatedOnQueueRelease) {
-                var dragTotal = 0f
-                val dragVelocityTracker = VelocityTracker()
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        dragTotal = 0f
-                        dragVelocityTracker.resetTracking()
-                        updatedOnQueueDragStart()
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        dragTotal += dragAmount
-                        dragVelocityTracker.addPosition(change.uptimeMillis, change.position)
-                        updatedOnQueueDrag(dragAmount)
-                    },
-                    onDragEnd = {
-                        val velocity = dragVelocityTracker.calculateVelocity().y
-                        updatedOnQueueRelease(dragTotal, velocity)
-                    },
-                    onDragCancel = {
-                        val velocity = dragVelocityTracker.calculateVelocity().y
-                        updatedOnQueueRelease(dragTotal, velocity)
-                    }
-                )
-            }
+        Modifier.pointerInput(updatedOnQueueDragStart, updatedOnQueueDrag, updatedOnQueueRelease) {
+            var dragTotal = 0f
+            val dragVelocityTracker = VelocityTracker()
+            detectVerticalDragGestures(
+                onDragStart = {
+                    dragTotal = 0f
+                    dragVelocityTracker.resetTracking()
+                    updatedOnQueueDragStart()
+                },
+                onVerticalDrag = { change, dragAmount ->
+                    change.consume()
+                    dragTotal += dragAmount
+                    // Track finger travel, not change.position: this area moves with the sheet,
+                    // so its local position stays almost still and gives a velocity near zero.
+                    dragVelocityTracker.addPosition(change.uptimeMillis, Offset(0f, dragTotal))
+                    updatedOnQueueDrag(dragAmount)
+                },
+                onDragEnd = {
+                    val velocity = dragVelocityTracker.calculateVelocity().y
+                    updatedOnQueueRelease(dragTotal, velocity)
+                },
+                onDragCancel = {
+                    val velocity = dragVelocityTracker.calculateVelocity().y
+                    updatedOnQueueRelease(dragTotal, velocity)
+                }
+            )
         }
 
     fun requestSaveAsPlaylist() {
@@ -862,7 +869,8 @@ fun QueueBottomSheet(
                                                 modifier = Modifier
                                                     .draggableHandle(
                                                         onDragStarted = {
-                                                            draggingSheetFromList = false
+                                                            // Settle a half-dragged sheet instead of leaving it there.
+                                                            finalizeListDrag()
                                                             reorderHandleInUse = true
                                                             lmusicHapticsEngine.dragLift()
                                                         },
@@ -874,7 +882,7 @@ fun QueueBottomSheet(
                                                     .size(40.dp)
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.DragIndicator,
+                                                    imageVector = Icons.Rounded.DragHandle,
                                                     contentDescription = stringResource(R.string.presentation_batch_b_reorder_song),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(20.dp)

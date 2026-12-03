@@ -1,194 +1,209 @@
 package com.twilighty.lmusic.presentation.screens
 
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.unit.sp
-import com.twilighty.lmusic.presentation.yuyu.Yuyu
-import com.twilighty.lmusic.presentation.yuyu.YuyuArt
-import com.twilighty.lmusic.presentation.yuyu.YuyuAvatar
-import com.twilighty.lmusic.presentation.yuyu.YuyuChip
-import com.twilighty.lmusic.presentation.yuyu.YuyuEmptyState
-import com.twilighty.lmusic.presentation.yuyu.YuyuIconButton
-import com.twilighty.lmusic.presentation.yuyu.YuyuIconButtonStyle
-import com.twilighty.lmusic.presentation.yuyu.YuyuSectionHeader
-import com.twilighty.lmusic.presentation.yuyu.YuyuShapes
-import com.twilighty.lmusic.presentation.yuyu.YuyuType
-import com.twilighty.lmusic.presentation.navigation.navigateSafely
-import com.twilighty.lmusic.presentation.navigation.navigateSafelyReplacing
-
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DockedSearchBar
-import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.navigation.NavHostController
+import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.model.Album
 import com.twilighty.lmusic.data.model.Artist
+import com.twilighty.lmusic.data.model.LibrarySourceFilter
 import com.twilighty.lmusic.data.model.Playlist
 import com.twilighty.lmusic.data.model.SearchFilterType
 import com.twilighty.lmusic.data.model.SearchHistoryItem
 import com.twilighty.lmusic.data.model.SearchResultItem
 import com.twilighty.lmusic.data.model.Song
-import com.twilighty.lmusic.presentation.components.SmartImage
-import com.twilighty.lmusic.presentation.components.SmartImageListTargetSize
-import com.twilighty.lmusic.presentation.components.SongInfoBottomSheet
-import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
-import android.util.Log
-import com.twilighty.lmusic.ui.theme.LocalLMusicDarkTheme
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusModifier
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
-import androidx.media3.common.util.UnstableApi
-import androidx.navigation.NavHostController
-import com.twilighty.lmusic.R
-import com.twilighty.lmusic.data.repository.MusicRepository
+import com.twilighty.lmusic.data.model.StorageFilter
+import com.twilighty.lmusic.presentation.components.MiniPlayerBottomSpacer
 import com.twilighty.lmusic.presentation.components.MiniPlayerHeight
 import com.twilighty.lmusic.presentation.components.PlaylistBottomSheet
 import com.twilighty.lmusic.presentation.components.PlaylistCover
-import com.twilighty.lmusic.presentation.components.resolveNavBarOccupiedHeight
+import com.twilighty.lmusic.presentation.components.SongInfoBottomSheet
+import com.twilighty.lmusic.presentation.components.subcomps.EnhancedSongListItem
 import com.twilighty.lmusic.presentation.navigation.Screen
-import com.twilighty.lmusic.presentation.screens.search.components.GenreCategoriesGrid
+import com.twilighty.lmusic.presentation.navigation.navigateSafely
+import com.twilighty.lmusic.presentation.navigation.navigateSafelyReplacing
+import com.twilighty.lmusic.presentation.screens.search.SearchScreenViewModel
+import com.twilighty.lmusic.presentation.screens.search.components.SearchArtistBubble
+import com.twilighty.lmusic.presentation.screens.search.components.SearchGutter
+import com.twilighty.lmusic.presentation.screens.search.components.SearchHistoryRow
+import com.twilighty.lmusic.presentation.screens.search.components.SearchMatch
+import com.twilighty.lmusic.presentation.screens.search.components.SearchResultRow
+import com.twilighty.lmusic.presentation.screens.search.components.SearchSectionTitle
+import com.twilighty.lmusic.presentation.screens.search.components.SearchShowMoreRow
+import com.twilighty.lmusic.presentation.screens.search.components.topGenres
+import com.twilighty.lmusic.presentation.screens.search.components.genreBrowseItems
+import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
 import com.twilighty.lmusic.presentation.viewmodel.PlaylistViewModel
+import com.twilighty.lmusic.presentation.yuyu.Yuyu
+import com.twilighty.lmusic.presentation.yuyu.YuyuArt
+import com.twilighty.lmusic.presentation.yuyu.YuyuAvatar
+import com.twilighty.lmusic.presentation.yuyu.YuyuButton
+import com.twilighty.lmusic.presentation.yuyu.YuyuButtonSize
+import com.twilighty.lmusic.presentation.yuyu.YuyuButtonStyle
+import com.twilighty.lmusic.presentation.yuyu.YuyuChip
+import com.twilighty.lmusic.presentation.yuyu.YuyuCoverCard
+import com.twilighty.lmusic.presentation.yuyu.YuyuEmptyState
+import com.twilighty.lmusic.presentation.yuyu.YuyuIconButton
+import com.twilighty.lmusic.presentation.yuyu.YuyuSearchBar
+import com.twilighty.lmusic.presentation.yuyu.YuyuSettingsButton
+import com.twilighty.lmusic.presentation.yuyu.YuyuShapes
+import com.twilighty.lmusic.presentation.yuyu.YuyuType
 import com.twilighty.lmusic.utils.formatSongCount
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
-import timber.log.Timber
-import com.twilighty.lmusic.presentation.components.subcomps.EnhancedSongListItem
-import androidx.compose.ui.res.stringResource
+import kotlin.math.abs
+
+/** Where Search looks. The library is the default; online services only when their chip is picked. */
+private enum class SearchSource { LIBRARY, YOUTUBE, JIOSAAVN }
 
 private data class SearchUiSlice(
     val selectedSearchFilter: SearchFilterType = SearchFilterType.ALL,
-    val searchResults: ImmutableList<SearchResultItem> = persistentListOf(),
-    val searchHistory: ImmutableList<SearchHistoryItem> = persistentListOf()
+    val searchResults: List<SearchResultItem> = emptyList(),
+    val searchHistory: List<SearchHistoryItem> = emptyList(),
+    val hideLocalMedia: Boolean = false,
 )
 
+/** Songs per section in the "All" view before "See all". */
+private const val PREVIEW_SONGS = 5
+private const val PREVIEW_PLAYLISTS = 3
+private const val PREVIEW_LIBRARY_SONGS_ONLINE = 3
+
 @androidx.annotation.OptIn(UnstableApi::class)
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     paddingValues: PaddingValues,
     playerViewModel: PlayerViewModel = hiltViewModel(),
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
     navController: NavHostController,
-    onSearchBarActiveChange: (Boolean) -> Unit = {}
+    onSearchBarActiveChange: (Boolean) -> Unit = {},
+    searchViewModel: SearchScreenViewModel = hiltViewModel(),
 ) {
     var searchQuery by rememberSaveable { mutableStateOf(playerViewModel.searchQuery) }
-    val statusBarTopInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-    val systemNavBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val navBarCompactMode by playerViewModel.navBarCompactMode.collectAsStateWithLifecycle()
-    val bottomBarHeightDp = resolveNavBarOccupiedHeight(systemNavBarInset, navBarCompactMode)
+    var source by rememberSaveable { mutableStateOf(SearchSource.LIBRARY) }
+    var searchFocused by remember { mutableStateOf(false) }
+    var onlineBusy by remember { mutableStateOf(false) }
+    var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showPlaylistBottomSheet by remember { mutableStateOf(false) }
+
     val searchUiState by remember(playerViewModel) {
         playerViewModel.playerUiState
             .map { uiState ->
                 SearchUiSlice(
                     selectedSearchFilter = uiState.selectedSearchFilter,
                     searchResults = uiState.searchResults,
-                    searchHistory = uiState.searchHistory
+                    searchHistory = uiState.searchHistory,
+                    hideLocalMedia = uiState.hideLocalMedia,
                 )
             }
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = SearchUiSlice())
-    val currentFilter = searchUiState.selectedSearchFilter
+    val typeFilter = searchUiState.selectedSearchFilter
     val genres by playerViewModel.genres.collectAsStateWithLifecycle()
+    val customGenreIcons by playerViewModel.customGenreIcons.collectAsStateWithLifecycle()
+    val isGenreGridView by playerViewModel.isGenreGridView.collectAsStateWithLifecycle()
     val stablePlayerState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
     val favoriteSongIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle()
     val selectedSongForInfo by playerViewModel.selectedSongForInfo.collectAsStateWithLifecycle()
-    var showSongInfoBottomSheet by remember { mutableStateOf(false) }
+    val isLibrarySearching by searchViewModel.isSearching.collectAsStateWithLifecycle()
+    val localFilter by searchViewModel.localSourceFilter.collectAsStateWithLifecycle()
+    val genreArtwork by searchViewModel.genreArtwork.collectAsStateWithLifecycle()
+
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val searchInputFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        onSearchBarActiveChange(false)
+    // Search's Phone / Cloud / Downloaded choice is its own; "hide local media" still means cloud only.
+    LaunchedEffect(searchUiState.hideLocalMedia) {
+        if (searchUiState.hideLocalMedia) searchViewModel.setLocalSourceFilter(StorageFilter.ONLINE)
     }
+
+    LaunchedEffect(Unit) { onSearchBarActiveChange(false) }
+    DisposableEffect(Unit) { onDispose { onSearchBarActiveChange(false) } }
 
     LaunchedEffect(playerViewModel, keyboardController) {
         playerViewModel.searchNavDoubleTapEvents.collect {
@@ -198,280 +213,342 @@ fun SearchScreen(
         }
     }
 
-    // Search debouncing is centralized in SearchStateHolder.
-    val searchSourceFilter by remember(playerViewModel) {
-        playerViewModel.playerUiState
-            // Show the effective filter: "hide local media" means cloud only.
-            .map { com.twilighty.lmusic.data.model.LibrarySourceFilter.effective(it.currentStorageFilter, it.hideLocalMedia) }
-            .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = com.twilighty.lmusic.data.model.StorageFilter.ALL)
-
-    LaunchedEffect(searchQuery, currentFilter, searchSourceFilter) {
-        playerViewModel.performSearch(searchQuery)
+    // Typing searches straight away (so the "searching" state is set before the next frame);
+    // a type-chip change re-runs the current query.
+    val updateQuery: (String) -> Unit = { query ->
+        searchQuery = query
+        playerViewModel.updateSearchQuery(query)
+        playerViewModel.performSearch(query)
     }
-    val searchResults = searchUiState.searchResults
-    // YouTube and JioSaavn chips: show that service's results instead of the library while one is on.
-    var onlineSearch by rememberSaveable { mutableStateOf<OnlineSearch?>(null) }
+    LaunchedEffect(typeFilter) { playerViewModel.performSearch(searchQuery) }
+    LaunchedEffect(source) { onlineBusy = false }
+
+    val dismissKeyboard: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+    /** A result was played or opened: remember the query and get the keyboard out of the way. */
+    val onResultUsed: () -> Unit = {
+        if (searchQuery.isNotBlank()) playerViewModel.onSearchQuerySubmitted(searchQuery.trim())
+        dismissKeyboard()
+    }
+    val onSuggestionPick: (String) -> Unit = { suggestion ->
+        updateQuery(suggestion)
+        playerViewModel.onSearchQuerySubmitted(suggestion)
+        dismissKeyboard()
+    }
+
+    BackHandler(enabled = searchFocused || searchQuery.isNotEmpty()) {
+        if (searchQuery.isNotEmpty()) updateQuery("")
+        dismissKeyboard()
+    }
+
+    // ---- Collapsing header ----
+    // The chip row floats over the top of the list and slides away as the list scrolls down,
+    // coming back on any scroll up (enterAlways). It is translated, never resized, so the list
+    // content never jumps; the list's top padding reserves the row's measured height.
+    val density = LocalDensity.current
+    var chipRowHeightPx by remember { mutableIntStateOf(0) }
+    val chipOffsetPx = remember { mutableFloatStateOf(0f) }
+    val chipRowHeightState = rememberUpdatedState(chipRowHeightPx)
+
+    val focusedState = rememberUpdatedState(searchFocused)
+    val headerScrollConnection = remember(keyboardController, focusManager) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (focusedState.value && source == NestedScrollSource.UserInput && abs(available.y) > 2f) {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val height = chipRowHeightState.value.toFloat()
+                if (height > 0f) {
+                    // Only scroll the list actually did moves the chips, so a short list never hides them.
+                    var next = chipOffsetPx.floatValue + consumed.y
+                    if (available.y > 0f) next = 0f // pulled past the top: always show
+                    chipOffsetPx.floatValue = next.coerceIn(-height, 0f)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                // Settle a half-shown row fully in or out.
+                val height = chipRowHeightState.value.toFloat()
+                val current = chipOffsetPx.floatValue
+                if (height > 0f && current < 0f && current > -height) {
+                    val target = if (current > -height / 2f) 0f else -height
+                    animate(current, target, animationSpec = tween(160)) { value, _ ->
+                        chipOffsetPx.floatValue = value
+                    }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     val handleSongMoreOptionsClick: (Song) -> Unit = { song ->
+        dismissKeyboard()
         playerViewModel.selectSongForInfo(song)
         showSongInfoBottomSheet = true
     }
 
-    val searchbarCornerRadius = 28.dp
+    val imeVisible = WindowInsets.isImeVisible
+    val miniPlayerSpace = if (stablePlayerState.currentSong != null) MiniPlayerHeight + MiniPlayerBottomSpacer else 0.dp
+    val chipRowHeight = if (chipRowHeightPx > 0) with(density) { chipRowHeightPx.toDp() } else ChipRowMinHeight
+    val listContentPadding = PaddingValues(
+        top = chipRowHeight + 2.dp,
+        bottom = if (imeVisible) 24.dp else paddingValues.calculateBottomPadding() + miniPlayerSpace + 24.dp,
+    )
+    val listModifier = Modifier
+        .fillMaxSize()
+        .imePadding()
+        .nestedScroll(headerScrollConnection)
 
-    val dm = LocalLMusicDarkTheme.current
-
-    val gradientColorsDark = listOf(
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-        Color.Transparent
-    ).toImmutableList()
-
-    val gradientColorsLight = listOf(
-        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
-        Color.Transparent
-    ).toImmutableList()
-
-    val gradientColors = if (dm) gradientColorsDark else gradientColorsLight
-
-    val gradientBrush = remember(gradientColors) {
-        Brush.verticalGradient(colors = gradientColors)
+    val busy = searchQuery.isNotBlank() && when (source) {
+        SearchSource.LIBRARY -> isLibrarySearching
+        else -> onlineBusy
     }
-    val colorScheme = MaterialTheme.colorScheme
-    val bottomGradientBrush = remember(colorScheme.surfaceContainerLowest) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.Transparent,
-                0.2f to Color.Transparent,
-                0.8f to colorScheme.surfaceContainerLowest,
-                1.0f to colorScheme.surfaceContainerLowest
-            )
-        )
-    }
+    val searchActive = searchFocused || searchQuery.isNotEmpty()
+    val mode = if (searchQuery.isBlank()) null else source
 
-    DisposableEffect(Unit) {
-        onDispose {
-            onSearchBarActiveChange(false)
+    // The browse list's state lives here so the title row can tell when it is back at the top.
+    val browseListState = rememberLazyListState()
+    val browseAtTop by remember {
+        derivedStateOf { browseListState.firstVisibleItemIndex == 0 && browseListState.firstVisibleItemScrollOffset == 0 }
+    }
+    LaunchedEffect(mode == null) {
+        if (mode == null) browseListState.scrollToItem(0)
+    }
+    // New content (another source, type or query): bring the chips back.
+    LaunchedEffect(mode, typeFilter, searchQuery.isBlank()) { chipOffsetPx.floatValue = 0f }
+
+    // The big title only shows on the untouched browse page; otherwise Settings moves into the search bar.
+    val showTitle = !searchActive && browseAtTop
+    val openSettings: () -> Unit = { navController.navigateSafely(Screen.Settings.route) }
+    val focusSearchBar: () -> Unit = {
+        searchInputFocusRequester.requestFocus()
+        keyboardController?.show()
+    }
+    /** Switches the source chip the same way tapping it does (an online chip counts as a search). */
+    val pickSource: (SearchSource) -> Unit = { picked ->
+        if (picked != source) {
+            source = picked
+            if (picked != SearchSource.LIBRARY && searchQuery.isNotBlank()) {
+                playerViewModel.onSearchQuerySubmitted(searchQuery.trim())
+            }
         }
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(Yuyu.canvas)
     ) {
-
-        Column(
-            modifier = Modifier.fillMaxSize()
+        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+        AnimatedVisibility(
+            visible = showTitle,
+            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(220)),
         ) {
-            // Yuyu header: "Search" h1 + settings, then the rounded muted search field.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = statusBarTopInset + 12.dp, end = 16.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            SearchTitleRow(onSettingsClick = openSettings)
+        }
+        YuyuSearchBar(
+            trailing = {
+                AnimatedVisibility(
+                    visible = !showTitle,
+                    enter = fadeIn() + scaleIn(initialScale = 0.7f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.7f),
                 ) {
-                    Text(
-                        text = stringResource(R.string.search),
-                        style = YuyuType.h1,
-                        color = Yuyu.text,
-                        modifier = Modifier.weight(1f)
-                    )
                     YuyuIconButton(
                         painter = painterResource(R.drawable.rounded_settings_24),
-                        contentDescription = stringResource(R.string.presentation_batch_d_open_settings_cd),
-                        onClick = { navController.navigateSafely(Screen.Settings.route) },
-                        style = YuyuIconButtonStyle.Tonal
+                        contentDescription = "Settings",
+                        onClick = openSettings,
+                        size = 40.dp,
+                        iconSize = 20.dp,
                     )
                 }
-                YuyuSearchField(
-                    query = searchQuery,
-                    onQueryChange = {
-                        searchQuery = it
-                        playerViewModel.updateSearchQuery(it)
-                    },
-                    onSearch = { query ->
-                        if (query.isNotBlank()) {
-                            playerViewModel.onSearchQuerySubmitted(query)
-                        }
-                        keyboardController?.hide()
-                    },
-                    onClear = {
-                        searchQuery = ""
-                        playerViewModel.updateSearchQuery("")
-                    },
-                    placeholder = stringResource(R.string.search_placeholder),
-                    focusRequester = searchInputFocusRequester
+            },
+            query = searchQuery,
+            onQueryChange = updateQuery,
+            onSearch = { query -> if (query.isNotBlank()) playerViewModel.onSearchQuerySubmitted(query.trim()) },
+            placeholder = stringResource(
+                when (source) {
+                    SearchSource.LIBRARY -> R.string.search_rv_placeholder_library
+                    SearchSource.YOUTUBE -> R.string.search_rv_placeholder_youtube
+                    SearchSource.JIOSAAVN -> R.string.search_rv_placeholder_jiosaavn
+                }
+            ),
+            focusRequester = searchInputFocusRequester,
+            onClear = {
+                updateQuery("")
+                searchInputFocusRequester.requestFocus()
+            },
+            onBack = if (searchActive) ({ if (searchQuery.isNotEmpty()) updateQuery("") }) else null,
+            onFocusChange = { searchFocused = it },
+            modifier = Modifier
+                .padding(horizontal = SearchGutter)
+                .padding(top = 2.dp),
+        )
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .height(2.dp)
+        ) {
+            if (busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Yuyu.ink,
+                    trackColor = Yuyu.muted,
                 )
             }
+        }
 
-            val showGenreBrowse by remember(searchQuery) { derivedStateOf { searchQuery.isBlank() } }
-            AnimatedContent(
-                targetState = showGenreBrowse,
-                transitionSpec = {
-                    val switchingToGenre = targetState
-                    val enter = fadeIn(animationSpec = tween(durationMillis = 320, delayMillis = 70)) +
-                        slideInVertically(animationSpec = tween(durationMillis = 320)) { fullHeight ->
-                            if (switchingToGenre) -fullHeight / 10 else fullHeight / 10
-                        }
-                    val exit = fadeOut(animationSpec = tween(durationMillis = 220)) +
-                        slideOutVertically(animationSpec = tween(durationMillis = 220)) { fullHeight ->
-                            if (switchingToGenre) fullHeight / 12 else -fullHeight / 12
-                        }
-                    (enter togetherWith exit).using(SizeTransform(clip = false))
-                },
-                label = "search_mode_transition"
-            ) { isGenreMode ->
-                if (isGenreMode) {
-                    Column(Modifier.fillMaxSize()) {
-                    val recentSearches = searchUiState.searchHistory
-                    if (recentSearches.isNotEmpty()) {
-                        Column(Modifier.padding(top = 10.dp)) {
-                            YuyuSectionHeader(
-                                title = stringResource(R.string.recent_searches),
-                                actionLabel = stringResource(R.string.clear_all),
-                                onAction = { playerViewModel.clearSearchHistory() },
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(recentSearches, key = { "recent_${it.id ?: it.query}" }) { item ->
-                                    YuyuRecentSearchChip(
-                                        text = item.query,
-                                        onClick = {
-                                            searchQuery = item.query
-                                            playerViewModel.updateSearchQuery(item.query)
-                                        },
-                                        onRemove = { playerViewModel.deleteSearchHistoryItem(item.query) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    GenreCategoriesGrid(
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds()
+        ) {
+            Crossfade(targetState = mode, animationSpec = tween(180), label = "search_mode") { current ->
+                when (current) {
+                    null -> BrowseList(
+                        history = searchUiState.searchHistory,
                         genres = genres,
+                        genreArtwork = genreArtwork,
+                        customGenreIcons = customGenreIcons,
+                        isGenreGridView = isGenreGridView,
+                        onHistoryClick = { query ->
+                            updateQuery(query)
+                            playerViewModel.onSearchQuerySubmitted(query)
+                            dismissKeyboard()
+                        },
+                        onHistoryFill = { query ->
+                            updateQuery(query)
+                            focusSearchBar()
+                        },
+                        onStartTyping = focusSearchBar,
+                        onTryYouTube = {
+                            pickSource(SearchSource.YOUTUBE)
+                            focusSearchBar()
+                        },
+                        onOpenSettings = openSettings,
+                        onHistoryRemove = playerViewModel::deleteSearchHistoryItem,
+                        onClearHistory = playerViewModel::clearSearchHistory,
+                        onToggleGenreView = playerViewModel::toggleGenreViewMode,
                         onGenreClick = { genre ->
-                            Timber.tag("SearchScreen")
-                                .d("Genre clicked: ${genre.name} (ID: ${genre.id})")
+                            dismissKeyboard()
                             val encodedGenreId = java.net.URLEncoder.encode(genre.id, "UTF-8")
                             navController.navigateSafely(Screen.GenreDetail.createRoute(encodedGenreId))
                         },
-                        playerViewModel = playerViewModel,
-                        modifier = Modifier.padding(top = 16.dp)
+                        contentPadding = listContentPadding,
+                        modifier = listModifier,
+                        listState = browseListState,
                     )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp)
-                    ) {
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SearchFilterChip(SearchFilterType.ALL, currentFilter, playerViewModel)
-                            SearchFilterChip(SearchFilterType.SONGS, currentFilter, playerViewModel)
-                            SearchFilterChip(SearchFilterType.ALBUMS, currentFilter, playerViewModel)
-                            SearchFilterChip(SearchFilterType.ARTISTS, currentFilter, playerViewModel)
-                            SearchFilterChip(SearchFilterType.PLAYLISTS, currentFilter, playerViewModel)
-                        }
-                        SearchSourceChips(
-                            current = searchSourceFilter,
-                            online = onlineSearch,
-                            onSelect = {
-                                onlineSearch = null
-                                playerViewModel.setStorageFilter(it)
-                            },
-                            onOnline = { service -> onlineSearch = service.takeIf { it != onlineSearch } },
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        val onSuggestionPick: (String) -> Unit = { suggestion ->
-                            searchQuery = suggestion
-                            playerViewModel.updateSearchQuery(suggestion)
-                        }
-                        if (onlineSearch == OnlineSearch.YOUTUBE) {
-                            com.twilighty.lmusic.presentation.ytmusic.YouTubeMusicSearchResults(
+
+                    SearchSource.LIBRARY -> LibraryResultsList(
+                        query = searchQuery,
+                        results = searchUiState.searchResults,
+                        typeFilter = typeFilter,
+                        isSearching = isLibrarySearching,
+                        playerViewModel = playerViewModel,
+                        navController = navController,
+                        currentSong = stablePlayerState.currentSong,
+                        isPlaying = stablePlayerState.isPlaying,
+                        localFilterNarrowed = localFilter != StorageFilter.ALL,
+                        onSearchAllSources = { searchViewModel.setLocalSourceFilter(StorageFilter.ALL) },
+                        onTryOnline = { picked -> pickSource(picked) },
+                        onSongMoreOptionsClick = handleSongMoreOptionsClick,
+                        onResultUsed = onResultUsed,
+                        contentPadding = listContentPadding,
+                        modifier = listModifier,
+                    )
+
+                    SearchSource.YOUTUBE -> com.twilighty.lmusic.presentation.ytmusic.YouTubeMusicSearchResults(
+                        query = searchQuery,
+                        typeFilter = typeFilter,
+                        onTypeFilterChange = playerViewModel::updateSearchFilter,
+                        playerViewModel = playerViewModel,
+                        currentPlayingSongId = stablePlayerState.currentSong?.id,
+                        isPlaying = stablePlayerState.isPlaying,
+                        onSongMoreOptionsClick = handleSongMoreOptionsClick,
+                        onSuggestionPick = onSuggestionPick,
+                        onResultUsed = onResultUsed,
+                        onBusyChange = { onlineBusy = it },
+                        contentPadding = listContentPadding,
+                        modifier = listModifier,
+                        leadingItems = {
+                            libraryMatchesItems(
                                 query = searchQuery,
+                                results = searchUiState.searchResults,
                                 playerViewModel = playerViewModel,
                                 currentPlayingSongId = stablePlayerState.currentSong?.id,
                                 isPlaying = stablePlayerState.isPlaying,
                                 onSongMoreOptionsClick = handleSongMoreOptionsClick,
-                                onSuggestionPick = onSuggestionPick,
+                                onResultUsed = onResultUsed,
                             )
-                        } else if (onlineSearch == OnlineSearch.JIOSAAVN) {
-                            com.twilighty.lmusic.presentation.jiosaavn.JioSaavnSearchResults(
+                        },
+                    )
+
+                    SearchSource.JIOSAAVN -> com.twilighty.lmusic.presentation.jiosaavn.JioSaavnSearchResults(
+                        query = searchQuery,
+                        typeFilter = typeFilter,
+                        onTypeFilterChange = playerViewModel::updateSearchFilter,
+                        playerViewModel = playerViewModel,
+                        currentPlayingSongId = stablePlayerState.currentSong?.id,
+                        isPlaying = stablePlayerState.isPlaying,
+                        onSongMoreOptionsClick = handleSongMoreOptionsClick,
+                        onSuggestionPick = onSuggestionPick,
+                        onResultUsed = onResultUsed,
+                        onBusyChange = { onlineBusy = it },
+                        contentPadding = listContentPadding,
+                        modifier = listModifier,
+                        leadingItems = {
+                            libraryMatchesItems(
                                 query = searchQuery,
+                                results = searchUiState.searchResults,
                                 playerViewModel = playerViewModel,
                                 currentPlayingSongId = stablePlayerState.currentSong?.id,
                                 isPlaying = stablePlayerState.isPlaying,
                                 onSongMoreOptionsClick = handleSongMoreOptionsClick,
-                                onSuggestionPick = onSuggestionPick,
+                                onResultUsed = onResultUsed,
                             )
-                        } else Crossfade(
-                            targetState = searchResults.isEmpty(),
-                            animationSpec = tween(durationMillis = 190),
-                            label = "search_results_fade"
-                        ) { isEmpty ->
-                            if (isEmpty) {
-                                EmptySearchResults(
-                                    searchQuery = searchQuery,
-                                    colorScheme = colorScheme
-                                )
-                            } else {
-                                SearchResultsList(
-                                    results = searchResults,
-                                    searchQuery = searchQuery,
-                                    playerViewModel = playerViewModel,
-                                    onItemSelected = {
-                                        if (searchQuery.isNotBlank()) {
-                                            playerViewModel.onSearchQuerySubmitted(searchQuery)
-                                        }
-                                    },
-                                    currentPlayingSongId = stablePlayerState.currentSong?.id,
-                                    isPlaying = stablePlayerState.isPlaying,
-                                    onSongMoreOptionsClick = handleSongMoreOptionsClick,
-                                    navController = navController
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
-        }
 
+            SearchChipRow(
+                source = source,
+                // Picking an online chip is the user asking for that service: count it as a search.
+                onSourceChange = pickSource,
+                localFilter = localFilter,
+                localOptions = LibrarySourceFilter.searchOptions(searchUiState.hideLocalMedia),
+                onLocalFilterChange = searchViewModel::setLocalSourceFilter,
+                showTypes = searchQuery.isNotBlank(),
+                typeFilter = typeFilter,
+                onTypeSelect = playerViewModel::updateSearchFilter,
+                modifier = Modifier
+                    .onSizeChanged { chipRowHeightPx = it.height }
+                    .graphicsLayer { translationY = chipOffsetPx.floatValue },
+            )
+        }
     }
 
     if (showSongInfoBottomSheet && selectedSongForInfo != null) {
         val currentSong = selectedSongForInfo
-        val isFavorite = remember(currentSong?.id, favoriteSongIds) {
-            derivedStateOf {
-                currentSong?.let { favoriteSongIds.contains(it.id) }
-            }
-        }.value ?: false
-        val removeFromListTrigger = remember(currentSong) {
-            {
-                searchQuery = "$searchQuery "
-            }
-        }
-
         if (currentSong != null) {
+            val isFavorite = favoriteSongIds.contains(currentSong.id)
             SongInfoBottomSheet(
                 song = currentSong,
                 isFavorite = isFavorite,
-                removeFromListTrigger = removeFromListTrigger,
-                onToggleFavorite = {
-                    playerViewModel.toggleFavoriteSpecificSong(currentSong)
-                },
+                // Library results are live database queries, so a removed song drops out by itself.
+                removeFromListTrigger = { playerViewModel.performSearch(searchQuery) },
+                onToggleFavorite = { playerViewModel.toggleFavoriteSpecificSong(currentSong) },
                 onDismiss = { showSongInfoBottomSheet = false },
                 onPlaySong = {
                     playerViewModel.showAndPlaySong(currentSong)
@@ -485,9 +562,7 @@ fun SearchScreen(
                     playerViewModel.addSongNextToQueue(currentSong)
                     showSongInfoBottomSheet = false
                 },
-                onAddToPlayList = {
-                    showPlaylistBottomSheet = true;
-                },
+                onAddToPlayList = { showPlaylistBottomSheet = true },
                 onDeleteFromDevice = playerViewModel::deleteFromDevice,
                 onNavigateToAlbum = {
                     navController.navigateSafelyReplacing(
@@ -530,12 +605,11 @@ fun SearchScreen(
             )
             if (showPlaylistBottomSheet) {
                 val playlistUiState by playlistViewModel.uiState.collectAsStateWithLifecycle()
-
                 PlaylistBottomSheet(
                     playlistUiState = playlistUiState,
                     songs = listOf(currentSong),
                     onDismiss = { showPlaylistBottomSheet = false },
-                    bottomBarHeight = bottomBarHeightDp,
+                    bottomBarHeight = paddingValues.calculateBottomPadding(),
                     playerViewModel = playerViewModel,
                 )
             }
@@ -543,53 +617,143 @@ fun SearchScreen(
     }
 }
 
+// ---------------------------------------------------------------- Chip rows
+
+/** The chip row's height before it is measured (36 dp chips plus 4 dp above and below). */
+private val ChipRowMinHeight = 44.dp
+
+/** The collapsible title row: "Search" and the Settings gear. */
 @Composable
-fun SearchResultSectionHeader(title: String) {
-    YuyuSectionHeader(
-        title = title,
-        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
-    )
+private fun SearchTitleRow(onSettingsClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(start = SearchGutter, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.search),
+            style = YuyuType.h2,
+            color = Yuyu.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        YuyuSettingsButton(onClick = onSettingsClick)
+    }
 }
 
 @Composable
-fun SearchHistoryList(
-    historyItems: List<SearchHistoryItem>,
-    onHistoryClick: (String) -> Unit,
-    onHistoryDelete: (String) -> Unit,
-    onClearAllHistory: () -> Unit
+private fun ChipDivider() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .height(20.dp)
+            .background(Yuyu.border)
+    )
+}
+
+/**
+ * One horizontally scrolling row: where to search (Library + its Phone/Cloud/Downloaded filter,
+ * YouTube Music, JioSaavn) and, once there is a query, the result type chips after a divider.
+ */
+@Composable
+private fun SearchChipRow(
+    source: SearchSource,
+    onSourceChange: (SearchSource) -> Unit,
+    localFilter: StorageFilter,
+    localOptions: List<StorageFilter>,
+    onLocalFilterChange: (StorageFilter) -> Unit,
+    showTypes: Boolean,
+    typeFilter: SearchFilterType,
+    onTypeSelect: (SearchFilterType) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val localDensity = LocalDensity.current
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = ChipRowMinHeight)
+            .background(Yuyu.canvas)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = SearchGutter, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        YuyuChip(
+            text = stringResource(R.string.search_rv_source_library),
+            selected = source == SearchSource.LIBRARY,
+            onClick = { onSourceChange(SearchSource.LIBRARY) },
+        )
+        // Only shown for the library: a filter of Search's own that leaves the Library tab's alone.
+        if (source == SearchSource.LIBRARY && localOptions.isNotEmpty()) {
+            LocalFilterChip(current = localFilter, options = localOptions, onSelect = onLocalFilterChange)
+        }
+        ChipDivider()
+        YuyuChip(
+            text = stringResource(R.string.search_rv_source_youtube),
+            selected = source == SearchSource.YOUTUBE,
+            onClick = { onSourceChange(SearchSource.YOUTUBE) },
+        )
+        YuyuChip(
+            text = stringResource(R.string.search_rv_source_jiosaavn),
+            selected = source == SearchSource.JIOSAAVN,
+            onClick = { onSourceChange(SearchSource.JIOSAAVN) },
+        )
+        AnimatedVisibility(
+            visible = showTypes,
+            enter = fadeIn() + expandHorizontally(),
+            exit = fadeOut() + shrinkHorizontally(),
         ) {
-            Text(
-                stringResource(R.string.recent_searches),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            if (historyItems.isNotEmpty()) {
-                TextButton(onClick = onClearAllHistory) {
-                    Text(stringResource(R.string.clear_all))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChipDivider()
+                SearchFilterType.entries.forEach { type ->
+                    YuyuChip(
+                        text = typeLabel(type),
+                        selected = type == typeFilter,
+                        onClick = { if (type != typeFilter) onTypeSelect(type) },
+                    )
                 }
             }
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(
-                top = 8.dp,
-            )
-        ) {
-            items(historyItems, key = { "history_${it.id ?: it.query}" }, contentType = { "search_history" }) { item ->
-                SearchHistoryListItem(
-                    item = item,
-                    onHistoryClick = onHistoryClick,
-                    onHistoryDelete = onHistoryDelete
+    }
+}
+
+@Composable
+private fun storageFilterLabel(filter: StorageFilter): String = stringResource(
+    when (filter) {
+        StorageFilter.ALL -> R.string.search_rv_local_all
+        StorageFilter.OFFLINE -> R.string.search_rv_local_phone
+        StorageFilter.ONLINE -> R.string.search_rv_local_cloud
+        StorageFilter.DOWNLOADED -> R.string.search_rv_local_downloaded
+    }
+)
+
+@Composable
+private fun LocalFilterChip(
+    current: StorageFilter,
+    options: List<StorageFilter>,
+    onSelect: (StorageFilter) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        YuyuChip(
+            text = storageFilterLabel(current),
+            selected = false,
+            onClick = { expanded = true },
+            icon = rememberVectorPainter(Icons.Rounded.ArrowDropDown),
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(storageFilterLabel(option), style = YuyuType.label) },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    },
                 )
             }
         }
@@ -597,538 +761,522 @@ fun SearchHistoryList(
 }
 
 @Composable
-fun SearchHistoryListItem(
-    item: SearchHistoryItem,
+private fun typeLabel(type: SearchFilterType): String = stringResource(
+    when (type) {
+        SearchFilterType.ALL -> R.string.search_rv_type_all
+        SearchFilterType.SONGS -> R.string.search_rv_section_songs
+        SearchFilterType.ALBUMS -> R.string.search_rv_section_albums
+        SearchFilterType.ARTISTS -> R.string.search_rv_section_artists
+        SearchFilterType.PLAYLISTS -> R.string.search_rv_section_playlists
+    }
+)
+
+// ---------------------------------------------------------------- Browse (blank query)
+
+/** Recent searches shown before "Show more". */
+private const val PREVIEW_HISTORY = 8
+
+@Composable
+private fun BrowseList(
+    history: List<SearchHistoryItem>,
+    genres: List<com.twilighty.lmusic.data.model.Genre>,
+    genreArtwork: Map<String, com.twilighty.lmusic.data.repository.GenreArtwork>,
+    customGenreIcons: Map<String, Int>,
+    isGenreGridView: Boolean,
     onHistoryClick: (String) -> Unit,
-    onHistoryDelete: (String) -> Unit
+    onHistoryFill: (String) -> Unit,
+    onHistoryRemove: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onStartTyping: () -> Unit,
+    onTryYouTube: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onToggleGenreView: () -> Unit,
+    onGenreClick: (com.twilighty.lmusic.data.model.Genre) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier,
+    listState: LazyListState,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures(onTap = { onHistoryClick(item.query) }) }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    val genreTitle = stringResource(R.string.search_rv_browse_all)
+    val topGenresTitle = stringResource(R.string.search_rv_top_genres)
+    val toggleCd = stringResource(R.string.search_rv_toggle_genre_view)
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
+    val shownHistory = if (historyExpanded) history else history.take(PREVIEW_HISTORY)
+    val topGenreList = remember(genres, genreArtwork) { topGenres(genres, genreArtwork) }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = contentPadding,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-            Icon(
-                imageVector = Icons.Rounded.History,
-                contentDescription = stringResource(R.string.cd_search_history_icon),
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = item.query,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (history.isNotEmpty()) {
+            item(key = "history_header", contentType = "header") {
+                SearchSectionTitle(
+                    title = stringResource(R.string.recent_searches),
+                    actionLabel = stringResource(R.string.clear_all),
+                    onAction = onClearHistory,
+                )
+            }
+            items(shownHistory, key = { "history_${it.id ?: it.query}" }, contentType = { "history" }) { item ->
+                SearchHistoryRow(
+                    text = item.query,
+                    onClick = { onHistoryClick(item.query) },
+                    onRemove = { onHistoryRemove(item.query) },
+                    onFill = { onHistoryFill(item.query) },
+                )
+            }
+            if (history.size > PREVIEW_HISTORY) {
+                item(key = "history_more", contentType = "more") {
+                    SearchShowMoreRow(expanded = historyExpanded, onToggle = { historyExpanded = !historyExpanded })
+                }
+            }
         }
-        IconButton(onClick = { onHistoryDelete(item.query) }) {
-            Icon(
-                imageVector = Icons.Rounded.DeleteForever,
-                contentDescription = stringResource(R.string.cd_delete_search_history_item),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        if (history.isEmpty() && genres.isEmpty()) {
+            item(key = "browse_empty", contentType = "empty") {
+                YuyuEmptyState(
+                    title = stringResource(R.string.search_rv_start_title),
+                    body = stringResource(R.string.search_rv_start_body),
+                    icon = rememberVectorPainter(Icons.Rounded.Search),
+                    modifier = Modifier.padding(horizontal = SearchGutter, vertical = 20.dp),
+                    actions = {
+                        YuyuButton(
+                            text = stringResource(R.string.search_rv_start_typing),
+                            onClick = onStartTyping,
+                            size = YuyuButtonSize.Small,
+                        )
+                        YuyuButton(
+                            text = stringResource(R.string.search_rv_try_service, stringResource(R.string.search_rv_source_youtube)),
+                            onClick = onTryYouTube,
+                            style = YuyuButtonStyle.Secondary,
+                            size = YuyuButtonSize.Small,
+                        )
+                    },
+                )
+            }
+        } else if (genres.isEmpty()) {
+            item(key = "genres_empty", contentType = "empty") {
+                YuyuEmptyState(
+                    title = stringResource(R.string.search_rv_no_genres_title),
+                    body = stringResource(R.string.search_rv_no_genres_body),
+                    icon = rememberVectorPainter(Icons.Rounded.Category),
+                    modifier = Modifier.padding(horizontal = SearchGutter, vertical = 20.dp),
+                    actions = {
+                        YuyuButton(
+                            text = stringResource(R.string.search_rv_open_settings),
+                            onClick = onOpenSettings,
+                            style = YuyuButtonStyle.Secondary,
+                            size = YuyuButtonSize.Small,
+                        )
+                    },
+                )
+            }
+        }
+        genreBrowseItems(
+            genres = genres,
+            artwork = genreArtwork,
+            topGenres = topGenreList,
+            customIcons = customGenreIcons,
+            isGridView = isGenreGridView,
+            topTitle = topGenresTitle,
+            title = genreTitle,
+            toggleContentDescription = toggleCd,
+            onToggleView = onToggleGenreView,
+            onGenreClick = onGenreClick,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Library results
+
+private sealed interface LibraryTop {
+    data class SongTop(val song: Song) : LibraryTop
+    data class AlbumTop(val album: Album) : LibraryTop
+    data class ArtistTop(val artist: Artist) : LibraryTop
+}
+
+/** Best exact or prefix title match; ties go to the artist, then the album, then the song. */
+private fun pickLibraryTop(query: String, songs: List<Song>, albums: List<Album>, artists: List<Artist>): LibraryTop? {
+    var best: Pair<Pair<Int, Int>, LibraryTop>? = null
+    fun offer(rank: Int?, kind: Int, top: LibraryTop) {
+        if (rank == null) return
+        val score = rank to kind
+        if (best == null || compareValuesBy(score, best!!.first, { it.first }, { it.second }) < 0) best = score to top
+    }
+    artists.forEach { offer(SearchMatch.rank(query, it.name), 0, LibraryTop.ArtistTop(it)) }
+    albums.forEach { offer(SearchMatch.rank(query, it.title), 1, LibraryTop.AlbumTop(it)) }
+    songs.forEach { offer(SearchMatch.rank(query, it.title), 2, LibraryTop.SongTop(it)) }
+    return best?.second
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun LibraryResultsList(
+    query: String,
+    results: List<SearchResultItem>,
+    typeFilter: SearchFilterType,
+    isSearching: Boolean,
+    playerViewModel: PlayerViewModel,
+    navController: NavHostController,
+    currentSong: Song?,
+    isPlaying: Boolean,
+    localFilterNarrowed: Boolean,
+    onSearchAllSources: () -> Unit,
+    onTryOnline: (SearchSource) -> Unit,
+    onSongMoreOptionsClick: (Song) -> Unit,
+    onResultUsed: () -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier,
+) {
+    val currentPlayingSongId = currentSong?.id
+    val songs = remember(results) { results.mapNotNull { (it as? SearchResultItem.SongItem)?.song } }
+    val albums = remember(results) { results.mapNotNull { (it as? SearchResultItem.AlbumItem)?.album } }
+    val artists = remember(results) { results.mapNotNull { (it as? SearchResultItem.ArtistItem)?.artist } }
+    val playlists = remember(results) { results.mapNotNull { (it as? SearchResultItem.PlaylistItem)?.playlist } }
+    val top = remember(query, songs, albums, artists) { pickLibraryTop(query, songs, albums, artists) }
+    val queueName = queueNameFor(query)
+    val scope = rememberCoroutineScope()
+    val emptyPlaylistMessage = stringResource(R.string.search_rv_empty_playlist)
+
+    val actions = remember(playerViewModel, navController, songs, queueName, onResultUsed) {
+        LibraryActions(
+            playSong = { song ->
+                playerViewModel.showAndPlaySong(song, songs.takeIf { list -> list.any { it.id == song.id } } ?: listOf(song), queueName)
+                onResultUsed()
+            },
+            playAlbum = { album -> playerViewModel.playAlbum(album); onResultUsed() },
+            openAlbum = { album ->
+                navController.navigateSafelyReplacing(
+                    route = Screen.AlbumDetail.createRoute(album.id),
+                    patternToPop = Screen.AlbumDetail.route
+                )
+                onResultUsed()
+            },
+            playArtist = { artist -> playerViewModel.playArtist(artist); onResultUsed() },
+            openArtist = { artist ->
+                navController.navigateSafelyReplacing(
+                    route = Screen.ArtistDetail.createRoute(artist.id),
+                    patternToPop = Screen.ArtistDetail.route
+                )
+                onResultUsed()
+            },
+            playPlaylist = { playlist ->
+                scope.launch {
+                    val playlistSongs = playerViewModel.getSongs(playlist.songIds)
+                    if (playlistSongs.isNotEmpty()) {
+                        // Plays in playlist order with the user's shuffle setting left as it is.
+                        playerViewModel.playSongs(playlistSongs, playlistSongs.first(), playlist.name, playlist.id)
+                    } else {
+                        playerViewModel.sendToast(emptyPlaylistMessage)
+                    }
+                    onResultUsed()
+                }
+            },
+            openPlaylist = { playlist ->
+                navController.navigateSafely(Screen.PlaylistDetail.createRoute(playlist.id))
+                onResultUsed()
+            },
+        )
+    }
+
+    LazyColumn(
+        state = rememberLazyListState(),
+        modifier = modifier,
+        contentPadding = contentPadding,
+    ) {
+        if (results.isEmpty()) {
+            if (!isSearching) {
+                item(key = "library_empty", contentType = "empty") {
+                    YuyuEmptyState(
+                        title = stringResource(R.string.search_no_results_for_query, query.trim()),
+                        body = stringResource(R.string.search_rv_library_empty_body),
+                        icon = rememberVectorPainter(Icons.Rounded.SearchOff),
+                        modifier = Modifier.padding(horizontal = SearchGutter, vertical = 16.dp),
+                        actions = {
+                            if (localFilterNarrowed) {
+                                YuyuButton(
+                                    text = stringResource(R.string.search_rv_search_all_sources),
+                                    onClick = onSearchAllSources,
+                                    size = YuyuButtonSize.Small,
+                                )
+                            } else {
+                                YuyuButton(
+                                    text = stringResource(R.string.search_rv_try_service, stringResource(R.string.search_rv_source_youtube)),
+                                    onClick = { onTryOnline(SearchSource.YOUTUBE) },
+                                    size = YuyuButtonSize.Small,
+                                )
+                                YuyuButton(
+                                    text = stringResource(R.string.search_rv_source_jiosaavn),
+                                    onClick = { onTryOnline(SearchSource.JIOSAAVN) },
+                                    style = YuyuButtonStyle.Secondary,
+                                    size = YuyuButtonSize.Small,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            return@LazyColumn
+        }
+
+        when (typeFilter) {
+            SearchFilterType.ALL -> {
+                if (top != null) {
+                    item(key = "library_top", contentType = "top") {
+                        Column {
+                            SearchSectionTitle(stringResource(R.string.search_rv_top_result))
+                            LibraryTopCard(top, actions, currentSong)
+                        }
+                    }
+                }
+                songSection(
+                    songs = songs,
+                    limit = PREVIEW_SONGS,
+                    keyPrefix = "library_song",
+                    titleRes = R.string.search_rv_section_songs,
+                    onSeeAll = { playerViewModel.updateSearchFilter(SearchFilterType.SONGS) },
+                    currentPlayingSongId = currentPlayingSongId,
+                    isPlaying = isPlaying,
+                    onSongMoreOptionsClick = onSongMoreOptionsClick,
+                    onPlay = actions.playSong,
+                )
+                if (artists.isNotEmpty()) {
+                    item(key = "library_artists", contentType = "artist_row") {
+                        Column {
+                            SearchSectionTitle(
+                                title = stringResource(R.string.search_rv_section_artists),
+                                actionLabel = stringResource(R.string.search_rv_see_all),
+                                onAction = { playerViewModel.updateSearchFilter(SearchFilterType.ARTISTS) },
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = SearchGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(artists, key = { "artist_${it.id}" }) { artist ->
+                                    SearchArtistBubble(
+                                        name = artist.name,
+                                        imageModel = artist.effectiveImageUrl,
+                                        meta = formatSongCount(artist.songCount),
+                                        onClick = { actions.openArtist(artist) },
+                                        highlighted = currentSong?.artistId == artist.id,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (albums.isNotEmpty()) {
+                    item(key = "library_albums", contentType = "album_row") {
+                        Column {
+                            SearchSectionTitle(
+                                title = stringResource(R.string.search_rv_section_albums),
+                                actionLabel = stringResource(R.string.search_rv_see_all),
+                                onAction = { playerViewModel.updateSearchFilter(SearchFilterType.ALBUMS) },
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = SearchGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(albums, key = { "album_${it.id}" }) { album ->
+                                    YuyuCoverCard(
+                                        artModel = album.albumArtUriString,
+                                        artKey = album.title,
+                                        title = album.title,
+                                        meta = album.artist,
+                                        onClick = { actions.openAlbum(album) },
+                                        onLongClick = { actions.playAlbum(album) },
+                                        size = 140.dp,
+                                        highlighted = currentSong?.albumId == album.id,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (playlists.isNotEmpty()) {
+                    val more = playlists.size > PREVIEW_PLAYLISTS
+                    item(key = "library_playlists_header", contentType = "header") {
+                        SearchSectionTitle(
+                            title = stringResource(R.string.search_rv_section_playlists),
+                            actionLabel = if (more) stringResource(R.string.search_rv_see_all) else null,
+                            onAction = if (more) ({ playerViewModel.updateSearchFilter(SearchFilterType.PLAYLISTS) }) else null,
+                        )
+                    }
+                    playlistItems(playlists.take(PREVIEW_PLAYLISTS), playerViewModel, actions)
+                }
+            }
+
+            SearchFilterType.SONGS -> songSection(
+                songs = songs,
+                limit = Int.MAX_VALUE,
+                keyPrefix = "library_song",
+                titleRes = null,
+                onSeeAll = null,
+                currentPlayingSongId = currentPlayingSongId,
+                isPlaying = isPlaying,
+                onSongMoreOptionsClick = onSongMoreOptionsClick,
+                onPlay = actions.playSong,
             )
+
+            SearchFilterType.ALBUMS -> items(albums, key = { "album_${it.id}" }, contentType = { "album" }) { album ->
+                SearchResultRow(
+                    title = album.title,
+                    subtitle = listOf(stringResource(R.string.search_rv_type_album), album.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                    onClick = { actions.openAlbum(album) },
+                    onPlay = { actions.playAlbum(album) },
+                    playContentDescription = stringResource(R.string.cd_play_album),
+                    leading = { YuyuArt(model = album.albumArtUriString, title = album.title, size = 56.dp, shape = YuyuShapes.md) },
+                    highlighted = currentSong?.albumId == album.id,
+                )
+            }
+
+            SearchFilterType.ARTISTS -> items(artists, key = { "artist_${it.id}" }, contentType = { "artist" }) { artist ->
+                SearchResultRow(
+                    title = artist.name,
+                    subtitle = "${stringResource(R.string.search_rv_type_artist)} · ${formatSongCount(artist.songCount)}",
+                    onClick = { actions.openArtist(artist) },
+                    onPlay = { actions.playArtist(artist) },
+                    accentPlay = true,
+                    leading = { YuyuAvatar(model = artist.effectiveImageUrl, name = artist.name, size = 56.dp) },
+                    highlighted = currentSong?.artistId == artist.id,
+                )
+            }
+
+            SearchFilterType.PLAYLISTS -> playlistItems(playlists, playerViewModel, actions)
         }
     }
 }
 
+private class LibraryActions(
+    val playSong: (Song) -> Unit,
+    val playAlbum: (Album) -> Unit,
+    val openAlbum: (Album) -> Unit,
+    val playArtist: (Artist) -> Unit,
+    val openArtist: (Artist) -> Unit,
+    val playPlaylist: (Playlist) -> Unit,
+    val openPlaylist: (Playlist) -> Unit,
+)
 
 @Composable
-fun EmptySearchResults(searchQuery: String, colorScheme: ColorScheme) {
-    YuyuEmptyState(
-        title = if (searchQuery.isNotBlank()) {
-            stringResource(R.string.search_no_results_for_query, searchQuery)
-        } else {
-            stringResource(R.string.search_nothing_found)
-        },
-        body = stringResource(R.string.search_try_different_or_filters),
-        icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Rounded.Search),
-        modifier = Modifier.padding(top = 16.dp)
-    )
+private fun queueNameFor(query: String): String {
+    val trimmed = query.trim()
+    return if (trimmed.isEmpty()) stringResource(R.string.search_rv_queue_default)
+    else stringResource(R.string.search_rv_queue_name, trimmed)
 }
 
-
-@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun SearchResultsList(
-    results: List<SearchResultItem>,
-    searchQuery: String,
-    playerViewModel: PlayerViewModel,
-    onItemSelected: () -> Unit,
+private fun LibraryTopCard(top: LibraryTop, actions: LibraryActions, currentSong: Song?) {
+    when (top) {
+        is LibraryTop.ArtistTop -> com.twilighty.lmusic.presentation.screens.search.components.SearchTopResultCard(
+            title = top.artist.name,
+            typeLabel = "${stringResource(R.string.search_rv_type_artist)} · ${formatSongCount(top.artist.songCount)}",
+            art = { YuyuAvatar(model = top.artist.effectiveImageUrl, name = top.artist.name, size = 96.dp) },
+            onClick = { actions.openArtist(top.artist) },
+            onPlay = { actions.playArtist(top.artist) },
+            highlighted = currentSong?.artistId == top.artist.id,
+        )
+        is LibraryTop.AlbumTop -> com.twilighty.lmusic.presentation.screens.search.components.SearchTopResultCard(
+            title = top.album.title,
+            typeLabel = listOf(stringResource(R.string.search_rv_type_album), top.album.artist).filter { it.isNotBlank() }.joinToString(" · "),
+            art = { YuyuArt(model = top.album.albumArtUriString, title = top.album.title, size = 96.dp, shape = YuyuShapes.lg) },
+            onClick = { actions.openAlbum(top.album) },
+            onPlay = { actions.playAlbum(top.album) },
+            highlighted = currentSong?.albumId == top.album.id,
+        )
+        is LibraryTop.SongTop -> com.twilighty.lmusic.presentation.screens.search.components.SearchTopResultCard(
+            title = top.song.title,
+            typeLabel = listOf(stringResource(R.string.search_rv_type_song), top.song.displayArtist).filter { it.isNotBlank() }.joinToString(" · "),
+            art = { YuyuArt(model = top.song.albumArtUriString, title = top.song.album.ifBlank { top.song.title }, size = 96.dp, shape = YuyuShapes.lg) },
+            onClick = { actions.playSong(top.song) },
+            onPlay = { actions.playSong(top.song) },
+            highlighted = currentSong?.id == top.song.id,
+        )
+    }
+}
+
+private fun LazyListScope.songSection(
+    songs: List<Song>,
+    limit: Int,
+    keyPrefix: String,
+    titleRes: Int?,
+    onSeeAll: (() -> Unit)?,
     currentPlayingSongId: String?,
     isPlaying: Boolean,
     onSongMoreOptionsClick: (Song) -> Unit,
-    navController: NavHostController
+    onPlay: (Song) -> Unit,
 ) {
-    val localDensity = LocalDensity.current
-    val playerStableState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
-
-    if (results.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(stringResource(R.string.search_no_results_found), style = MaterialTheme.typography.bodyLarge)
-        }
-        return
-    }
-
-    val groupedResults = remember(results) {
-        results.groupBy { item ->
-            when (item) {
-                is SearchResultItem.SongItem -> SearchFilterType.SONGS
-                is SearchResultItem.AlbumItem -> SearchFilterType.ALBUMS
-                is SearchResultItem.ArtistItem -> SearchFilterType.ARTISTS
-                is SearchResultItem.PlaylistItem -> SearchFilterType.PLAYLISTS
-            }
-        }
-    }
-    val songResultsQueue = remember(groupedResults) {
-        buildList {
-            groupedResults[SearchFilterType.SONGS]
-                ?.forEach { item ->
-                    val song = (item as? SearchResultItem.SongItem)?.song ?: return@forEach
-                    add(song)
-                }
-        }
-    }
-    val searchQueueName = remember(searchQuery) {
-        searchQuery.trim()
-            .takeIf { it.isNotEmpty() }
-            ?.let { "Search: $it" }
-            ?: "Search Results"
-    }
-    val onSongResultClick = remember(playerViewModel, onItemSelected, songResultsQueue, searchQueueName) {
-        { song: Song ->
-            val playbackQueue = if (songResultsQueue.any { it.id == song.id }) {
-                songResultsQueue
-            } else {
-                listOf(song)
-            }
-            playerViewModel.showAndPlaySong(song, playbackQueue, searchQueueName)
-            onItemSelected()
-        }
-    }
-
-    val sectionOrder = listOf(
-        SearchFilterType.SONGS,
-        SearchFilterType.ALBUMS,
-        SearchFilterType.ARTISTS,
-        SearchFilterType.PLAYLISTS
-    )
-
-    val imePadding = WindowInsets.ime.getBottom(localDensity).dp
-    val systemBarPaddingBottom = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + 94.dp
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-        contentPadding = PaddingValues(
-            top = 0.dp,
-            bottom = if (imePadding <= 8.dp) (MiniPlayerHeight + systemBarPaddingBottom) else imePadding
-        )
-    ) {
-        sectionOrder.forEach { filterType ->
-            val itemsForSection = groupedResults[filterType] ?: emptyList()
-
-            if (itemsForSection.isNotEmpty()) {
-                item(key = "header_${filterType.name}") {
-                    SearchResultSectionHeader(
-                        title = when (filterType) {
-                            SearchFilterType.SONGS -> "Songs"
-                            SearchFilterType.ALBUMS -> "Albums"
-                            SearchFilterType.ARTISTS -> "Artists"
-                            SearchFilterType.PLAYLISTS -> "Playlists"
-                            else -> "Results"
-                        }
-                    )
-                }
-
-                items(
-                    count = itemsForSection.size,
-                    key = { index ->
-                        val item = itemsForSection[index]
-                        when (item) {
-                            is SearchResultItem.SongItem -> "song_${item.song.id}"
-                            is SearchResultItem.AlbumItem -> "album_${item.album.id}"
-                            is SearchResultItem.ArtistItem -> "artist_${item.artist.id}"
-                            is SearchResultItem.PlaylistItem -> "playlist_${item.playlist.id}_${index}"
-                        }
-                    },
-                    contentType = { index ->
-                        when (itemsForSection[index]) {
-                            is SearchResultItem.SongItem -> "search_song"
-                            is SearchResultItem.AlbumItem -> "search_album"
-                            is SearchResultItem.ArtistItem -> "search_artist"
-                            is SearchResultItem.PlaylistItem -> "search_playlist"
-                        }
-                    }
-                ) { index ->
-                    val item = itemsForSection[index]
-                    Box(modifier = Modifier.padding(bottom = 4.dp)) {
-                        when (item) {
-                            is SearchResultItem.SongItem -> {
-                                EnhancedSongListItem(
-                                    song = item.song,
-                                    isPlaying = isPlaying,
-                                    isCurrentSong = currentPlayingSongId == item.song.id,
-                                    onMoreOptionsClick = onSongMoreOptionsClick,
-                                    onClick = { onSongResultClick(item.song) }
-                                )
-                            }
-
-                            is SearchResultItem.AlbumItem -> {
-                                val onPlayClick = remember(item.album, playerViewModel, onItemSelected) {
-                                    {
-                                        Timber.tag("SearchScreen")
-                                            .d("Album clicked: ${item.album.title}")
-                                        playerViewModel.playAlbum(item.album)
-                                        onItemSelected()
-                                    }
-                                }
-                                val onOpenClick = remember(
-                                    item.album,
-                                    playerViewModel, onItemSelected
-                                ) {
-                                    {
-                                        navController.navigateSafelyReplacing(
-                                            route = Screen.AlbumDetail.createRoute(item.album.id),
-                                            patternToPop = Screen.AlbumDetail.route
-                                        )
-                                        onItemSelected()
-                                    }
-                                }
-                                SearchResultAlbumItem(
-                                    album = item.album,
-                                    onPlayClick = onPlayClick,
-                                    onOpenClick = onOpenClick
-                                )
-                            }
-
-                            is SearchResultItem.ArtistItem -> {
-                                val onPlayClick = remember(item.artist, playerViewModel, onItemSelected) {
-                                    {
-                                        Timber.tag("SearchScreen")
-                                            .d("Artist clicked: ${item.artist.name}")
-                                        playerViewModel.playArtist(item.artist)
-                                        onItemSelected()
-                                    }
-                                }
-                                val onOpenClick = remember(
-                                    item.artist,
-                                    playerViewModel, onItemSelected
-                                ) {
-                                    {
-                                        navController.navigateSafelyReplacing(
-                                            route = Screen.ArtistDetail.createRoute(item.artist.id),
-                                            patternToPop = Screen.ArtistDetail.route
-                                        )
-                                        onItemSelected()
-                                    }
-                                }
-                                SearchResultArtistItem(
-                                    artist = item.artist,
-                                    onPlayClick = onPlayClick,
-                                    onOpenClick = onOpenClick
-                                )
-                            }
-
-                            is SearchResultItem.PlaylistItem -> {
-                                val playlistSongs by remember(item.playlist.songIds, playerViewModel) {
-                                    playerViewModel.observeSongs(item.playlist.songIds)
-                                }.collectAsStateWithLifecycle(initialValue = emptyList())
-                                val coroutineScope = rememberCoroutineScope()
-                                val onPlayClick: () -> Unit = {
-                                    coroutineScope.launch {
-                                        val songs = playerViewModel.getSongs(item.playlist.songIds)
-                                        if (songs.isNotEmpty()) {
-                                            playerViewModel.playSongs(
-                                                songs,
-                                                songs.first(),
-                                                item.playlist.name
-                                            )
-                                            if (playerStableState.isShuffleEnabled) playerViewModel.toggleShuffle()
-                                        } else {
-                                            playerViewModel.sendToast("Empty playlist")
-                                        }
-                                        onItemSelected()
-                                    }
-                                }
-                                val onOpenClick = remember(
-                                    item.playlist,
-                                    playerViewModel, onItemSelected
-                                ) {
-                                    {
-                                        navController.navigateSafely(Screen.PlaylistDetail.createRoute(item.playlist.id))
-                                        onItemSelected()
-                                    }
-                                }
-                                SearchResultPlaylistItem(
-                                    playlist = item.playlist,
-                                    playlistSongs = playlistSongs,
-                                    onPlayClick = onPlayClick,
-                                    onOpenClick = onOpenClick
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SearchResultAlbumItem(
-    album: Album,
-    onOpenClick: () -> Unit,
-    onPlayClick: () -> Unit
-) {
-    YuyuSearchResultRow(
-        title = album.title,
-        subtitle = listOf("Album", album.artist).filter { it.isNotBlank() }.joinToString(" · "),
-        onOpenClick = onOpenClick,
-        onPlayClick = onPlayClick,
-        playContentDescription = stringResource(R.string.cd_play_album),
-        leading = {
-            YuyuArt(
-                model = album.albumArtUriString,
-                title = album.title,
-                size = 56.dp,
-                shape = YuyuShapes.md,
-                contentDescription = "Album art: ${album.title}"
+    if (songs.isEmpty()) return
+    if (titleRes != null) {
+        val more = songs.size > limit
+        item(key = "${keyPrefix}_header", contentType = "header") {
+            SearchSectionTitle(
+                title = stringResource(titleRes),
+                actionLabel = if (more && onSeeAll != null) stringResource(R.string.search_rv_see_all) else null,
+                onAction = if (more) onSeeAll else null,
             )
         }
-    )
-}
-
-@Composable
-fun SearchResultArtistItem(
-    artist: Artist,
-    onOpenClick: () -> Unit,
-    onPlayClick: () -> Unit
-) {
-    YuyuSearchResultRow(
-        title = artist.name,
-        subtitle = "Artist · ${formatSongCount(artist.songCount)}",
-        onOpenClick = onOpenClick,
-        onPlayClick = onPlayClick,
-        playContentDescription = "Play artist",
-        accentPlay = true,
-        leading = { YuyuAvatar(model = artist.effectiveImageUrl, name = artist.name, size = 56.dp) }
-    )
-}
-
-@Composable
-fun SearchResultPlaylistItem(
-    playlist: Playlist,
-    playlistSongs: List<Song>,
-    onOpenClick: () -> Unit,
-    onPlayClick: () -> Unit
-) {
-    YuyuSearchResultRow(
-        title = playlist.name,
-        subtitle = "Playlist · ${formatSongCount(playlist.songIds.size)}",
-        onOpenClick = onOpenClick,
-        onPlayClick = onPlayClick,
-        playContentDescription = "Play playlist",
-        leading = {
-            PlaylistCover(
-                playlist = playlist,
-                playlistSongs = playlistSongs,
-                size = 56.dp
-            )
-        }
-    )
-}
-
-/** Flat Yuyu result row: leading art, title, muted meta, round play button. */
-@Composable
-private fun YuyuSearchResultRow(
-    title: String,
-    subtitle: String,
-    onOpenClick: () -> Unit,
-    onPlayClick: () -> Unit,
-    playContentDescription: String,
-    accentPlay: Boolean = false,
-    leading: @Composable () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(YuyuShapes.lg)
-            .clickable(onClick = onOpenClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        leading()
-        Column(Modifier.weight(1f)) {
-            Text(title, style = YuyuType.title, color = Yuyu.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = YuyuType.meta, color = Yuyu.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        YuyuIconButton(
-            imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = playContentDescription,
-            onClick = onPlayClick,
-            style = if (accentPlay) YuyuIconButtonStyle.Accent else YuyuIconButtonStyle.Tonal,
-            size = 40.dp,
-            iconSize = 22.dp
+    } else {
+        item(key = "${keyPrefix}_top_space") { Spacer(Modifier.height(4.dp)) }
+    }
+    items(songs.take(limit), key = { "${keyPrefix}_${it.id}" }, contentType = { "song" }) { song ->
+        EnhancedSongListItem(
+            modifier = Modifier.padding(horizontal = SearchGutter, vertical = 2.dp),
+            song = song,
+            isPlaying = isPlaying,
+            isCurrentSong = currentPlayingSongId == song.id,
+            onMoreOptionsClick = onSongMoreOptionsClick,
+            onClick = { onPlay(song) },
         )
     }
 }
 
-/** Rounded (16dp) muted search field with a search icon and a clear button. */
-@Composable
-private fun YuyuSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearch: (String) -> Unit,
-    onClear: () -> Unit,
-    placeholder: String,
-    focusRequester: FocusRequester,
-) {
-    val textColor = Yuyu.text
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(YuyuShapes.lg)
-            .background(Yuyu.muted)
-            .padding(start = 14.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = stringResource(R.string.cd_search_icon),
-            tint = Yuyu.textMuted,
-            modifier = Modifier.size(20.dp)
-        )
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
-                Text(placeholder, style = YuyuType.body.copy(fontSize = 16.sp), color = Yuyu.textMuted, maxLines = 1)
-            }
-            androidx.compose.foundation.text.BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = YuyuType.body.copy(fontSize = 16.sp, color = textColor),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Yuyu.ink),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch(query) }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-            )
-        }
-        if (query.isNotEmpty()) {
-            YuyuIconButton(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.cd_clear_search_query),
-                onClick = onClear,
-                size = 36.dp,
-                iconSize = 18.dp
-            )
-        }
-    }
-}
-
-/** Recent search as a Yuyu chip; the small x removes it from history. */
-@Composable
-private fun YuyuRecentSearchChip(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(YuyuShapes.pill)
-            .background(Yuyu.canvas)
-            .border(1.dp, Yuyu.borderStrong, YuyuShapes.pill)
-            .clickable(onClick = onClick)
-            .padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(Icons.Rounded.History, contentDescription = null, tint = Yuyu.textMuted, modifier = Modifier.size(16.dp))
-        Text(text, style = YuyuType.label, color = Yuyu.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onRemove),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.cd_delete_search_history_item),
-                tint = Yuyu.textMuted,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-    }
-}
-
-@androidx.annotation.OptIn(UnstableApi::class)
-@Composable
-fun SearchFilterChip(
-    filterType: SearchFilterType,
-    currentFilter: SearchFilterType,
+private fun LazyListScope.playlistItems(
+    playlists: List<Playlist>,
     playerViewModel: PlayerViewModel,
-    modifier: Modifier = Modifier
+    actions: LibraryActions,
 ) {
-    YuyuChip(
-        text = filterType.name.lowercase().replaceFirstChar { it.titlecase() },
-        selected = filterType == currentFilter,
-        onClick = { playerViewModel.updateSearchFilter(filterType) },
-        modifier = modifier
-    )
+    items(playlists, key = { "playlist_${it.id}" }, contentType = { "playlist" }) { playlist ->
+        val playlistSongs by remember(playlist.songIds, playerViewModel) {
+            playerViewModel.observeSongs(playlist.songIds)
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        SearchResultRow(
+            title = playlist.name,
+            subtitle = "${stringResource(R.string.search_rv_type_playlist)} · ${formatSongCount(playlist.songIds.size)}",
+            onClick = { actions.openPlaylist(playlist) },
+            onPlay = { actions.playPlaylist(playlist) },
+            leading = { PlaylistCover(playlist = playlist, playlistSongs = playlistSongs, size = 56.dp) },
+        )
+    }
 }
 
-/** An online service the Search screen can search instead of the library. */
-private enum class OnlineSearch(val label: String) {
-    YOUTUBE("YouTube"),
-    JIOSAAVN("JioSaavn"),
-}
-
-/** Phone / Cloud / All — the same source filter as the Library, so results match what Library shows. */
-@Composable
-private fun SearchSourceChips(
-    current: com.twilighty.lmusic.data.model.StorageFilter,
-    online: OnlineSearch?,
-    onSelect: (com.twilighty.lmusic.data.model.StorageFilter) -> Unit,
-    onOnline: (OnlineSearch) -> Unit,
-    modifier: Modifier = Modifier
+/**
+ * While an online chip is on, the few library songs that match come first, so a song the user
+ * already has is never hidden behind the online results. These are local results only.
+ */
+private fun LazyListScope.libraryMatchesItems(
+    query: String,
+    results: List<SearchResultItem>,
+    playerViewModel: PlayerViewModel,
+    currentPlayingSongId: String?,
+    isPlaying: Boolean,
+    onSongMoreOptionsClick: (Song) -> Unit,
+    onResultUsed: () -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        listOf(
-            com.twilighty.lmusic.data.model.StorageFilter.OFFLINE to "Phone",
-            com.twilighty.lmusic.data.model.StorageFilter.ONLINE to "Cloud",
-            com.twilighty.lmusic.data.model.StorageFilter.ALL to "All"
-        ).forEach { (filter, label) ->
-            YuyuChip(
-                text = label,
-                selected = online == null && current == filter,
-                onClick = { if (online != null || current != filter) onSelect(filter) }
-            )
-        }
-        // Online search, only while chosen: library results stay offline by default.
-        OnlineSearch.entries.forEach { service ->
-            YuyuChip(
-                text = service.label,
-                selected = online == service,
-                onClick = { onOnline(service) }
-            )
-        }
+    val songs = results.mapNotNull { (it as? SearchResultItem.SongItem)?.song }
+    if (songs.isEmpty()) return
+    item(key = "from_library_header", contentType = "header") {
+        SearchSectionTitle(stringResource(R.string.search_rv_from_library))
+    }
+    val shown = songs.take(PREVIEW_LIBRARY_SONGS_ONLINE)
+    items(shown, key = { "from_library_${it.id}" }, contentType = { "song" }) { song ->
+        val queueName = queueNameFor(query)
+        EnhancedSongListItem(
+            modifier = Modifier.padding(horizontal = SearchGutter, vertical = 2.dp),
+            song = song,
+            isPlaying = isPlaying,
+            isCurrentSong = currentPlayingSongId == song.id,
+            onMoreOptionsClick = onSongMoreOptionsClick,
+            onClick = {
+                playerViewModel.showAndPlaySong(song, songs, queueName)
+                onResultUsed()
+            },
+        )
     }
 }

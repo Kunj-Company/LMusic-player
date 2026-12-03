@@ -91,7 +91,13 @@ class LMusicApplication : Application(), ImageLoaderFactory, Configuration.Provi
 
     private val appLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
+            com.twilighty.lmusic.utils.AppUiVisibility.setVisible(true)
             libraryStateHolder.get().restoreAfterTrimIfNeeded()
+        }
+
+        // No screen is started (screen off or app in the background): UI-only tickers pause.
+        override fun onStop(owner: LifecycleOwner) {
+            com.twilighty.lmusic.utils.AppUiVisibility.setVisible(false)
         }
     }
 

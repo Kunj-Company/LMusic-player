@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Appearance: ask the system for the display's highest refresh rate (90/120 Hz) -->
+    <string name="display_high_refresh_rate_title">Smooth motion (high refresh rate)</string>
+    <string name="display_high_refresh_rate_summary">Uses the display\'s highest refresh rate. Uses more battery.</string>
+</resources>

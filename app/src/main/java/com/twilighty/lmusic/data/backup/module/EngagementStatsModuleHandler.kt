@@ -16,7 +16,8 @@ import javax.inject.Singleton
 @Singleton
 class EngagementStatsModuleHandler @Inject constructor(
     private val engagementDao: EngagementDao,
-    @BackupGson private val gson: Gson
+    @BackupGson private val gson: Gson,
+    private val remapper: RestoreSongIdRemapper = RestoreSongIdRemapper()
 ) : BackupModuleHandler {
 
     override val section = BackupSection.ENGAGEMENT_STATS
@@ -31,20 +32,33 @@ class EngagementStatsModuleHandler @Inject constructor(
 
     override suspend fun snapshot(): String = export()
 
-    override suspend fun restore(payload: String) = withContext(Dispatchers.IO) {
+    override suspend fun restore(payload: String) = restoreEntries(payload, remap = true)
+
+    // A rollback snapshot already holds this device's ids.
+    override suspend fun rollback(snapshot: String) = restoreEntries(snapshot, remap = false)
+
+    private suspend fun restoreEntries(payload: String, remap: Boolean) = withContext(Dispatchers.IO) {
         val parsed = JsonParser.parseString(payload)
         require(parsed.isJsonArray) { "Engagement stats payload must be a JSON array." }
 
         val sourceEntries = parsed.asJsonArray.size()
-        val stats = parseEntries(parsed.asJsonArray)
-        if (sourceEntries > 0 && stats.isEmpty()) {
+        val parsedStats = parseEntries(parsed.asJsonArray)
+        val stats = if (remap) remapEntries(parsedStats) else parsedStats
+        if (sourceEntries > 0 && parsedStats.isEmpty()) {
             throw IllegalArgumentException("Engagement stats backup does not contain any valid entries.")
         }
-
         engagementDao.replaceAll(stats)
     }
 
-    override suspend fun rollback(snapshot: String) = restore(snapshot)
+    /** Moves entries to this device's song ids; entries whose song became another song are dropped. */
+    private fun remapEntries(entries: List<SongEngagementEntity>): List<SongEngagementEntity> {
+        val merged = linkedMapOf<String, SongEngagementEntity>()
+        entries.forEach { entry ->
+            val id = remapper.resolve(entry.songId) ?: return@forEach
+            merged.merge(id, entry.copy(songId = id), ::mergeEntries)
+        }
+        return merged.values.toList()
+    }
 
     private fun parseEntries(array: com.google.gson.JsonArray): List<SongEngagementEntity> {
         val merged = linkedMapOf<String, SongEngagementEntity>()

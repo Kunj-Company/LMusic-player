@@ -63,13 +63,15 @@ data class SettingsUiState(
     val navBarCornerRadius: Int = 32,
     val navBarStyle: String = NavBarStyle.DEFAULT,
     val navBarCompactMode: Boolean = false,
+    val navBarLiquidGlassEffects: Boolean = false,
     val carouselStyle: String = CarouselStyle.NO_PEEK,
     val libraryNavigationMode: String = LibraryNavigationMode.TAB_ROW,
     val launchTab: String = LaunchTab.HOME,
     val keepPlayingInBackground: Boolean = true,
     val disableCastAutoplay: Boolean = false,
     val resumeOnHeadsetReconnect: Boolean = false,
-    val showQueueHistory: Boolean = true,
+    // Same default as the stored preference, so the switch does not flash on before it loads.
+    val showQueueHistory: Boolean = false,
     val isCrossfadeEnabled: Boolean = false,
     val hiFiModeEnabled: Boolean = false,
     val hiFiModeDeviceSupported: Boolean = true,
@@ -78,6 +80,7 @@ data class SettingsUiState(
     val folderBackGestureNavigation: Boolean = true,
     val lyricsSourcePreference: LyricsSourcePreference = LyricsSourcePreference.EMBEDDED_FIRST,
     val autoScanLrcFiles: Boolean = false,
+    val findSyncedLyricsOnline: Boolean = true,
     val blockedDirectories: Set<String> = emptySet(),
     val availableModels: List<GeminiModel> = emptyList(),
     val isLoadingModels: Boolean = false,
@@ -161,6 +164,7 @@ private sealed interface SettingsUiUpdate {
         val folderBackGestureNavigation: Boolean,
         val lyricsSourcePreference: LyricsSourcePreference,
         val autoScanLrcFiles: Boolean,
+        val findSyncedLyricsOnline: Boolean,
         val blockedDirectories: Set<String>,
         val hapticsEnabled: Boolean,
         val immersiveLyricsEnabled: Boolean,
@@ -538,6 +542,13 @@ class SettingsViewModel @Inject constructor(
             }
         }
         
+        // Kept out of Group 1 so its positional value list stays untouched.
+        viewModelScope.launch {
+            userPreferencesRepository.navBarLiquidGlassEffectsFlow.collect { enabled ->
+                _uiState.update { state -> state.copy(navBarLiquidGlassEffects = enabled) }
+            }
+        }
+
         // Group 2: Playback and system settings
         viewModelScope.launch {
             combine<Any?, SettingsUiUpdate.Group2>(
@@ -557,7 +568,8 @@ class SettingsViewModel @Inject constructor(
                 userPreferencesRepository.immersiveLyricsEnabledFlow,
                 userPreferencesRepository.immersiveLyricsTimeoutFlow,
                 userPreferencesRepository.animatedLyricsBlurEnabledFlow,
-                userPreferencesRepository.animatedLyricsBlurStrengthFlow
+                userPreferencesRepository.animatedLyricsBlurStrengthFlow,
+                userPreferencesRepository.findSyncedLyricsOnlineFlow
             ) { values ->
                 SettingsUiUpdate.Group2(
                     keepPlayingInBackground = values[0] as Boolean,
@@ -576,7 +588,8 @@ class SettingsViewModel @Inject constructor(
                     immersiveLyricsEnabled = values[13] as Boolean,
                     immersiveLyricsTimeout = values[14] as Long,
                     animatedLyricsBlurEnabled = values[15] as Boolean,
-                    animatedLyricsBlurStrength = values[16] as Float
+                    animatedLyricsBlurStrength = values[16] as Float,
+                    findSyncedLyricsOnline = values[17] as Boolean
                 )
             }.collect { update ->
                 _uiState.update { state ->
@@ -597,7 +610,8 @@ class SettingsViewModel @Inject constructor(
                         immersiveLyricsEnabled = update.immersiveLyricsEnabled,
                         immersiveLyricsTimeout = update.immersiveLyricsTimeout,
                         animatedLyricsBlurEnabled = update.animatedLyricsBlurEnabled,
-                        animatedLyricsBlurStrength = update.animatedLyricsBlurStrength
+                        animatedLyricsBlurStrength = update.animatedLyricsBlurStrength,
+                        findSyncedLyricsOnline = update.findSyncedLyricsOnline
                     )
                 }
             }
@@ -814,6 +828,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setNavBarLiquidGlassEffects(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setNavBarLiquidGlassEffects(enabled)
+        }
+    }
+
     fun setLibraryNavigationMode(mode: String) {
         viewModelScope.launch {
             userPreferencesRepository.setLibraryNavigationMode(mode)
@@ -901,6 +921,12 @@ class SettingsViewModel @Inject constructor(
     fun setAutoScanLrcFiles(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setAutoScanLrcFiles(enabled)
+        }
+    }
+
+    fun setFindSyncedLyricsOnline(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setFindSyncedLyricsOnline(enabled)
         }
     }
 

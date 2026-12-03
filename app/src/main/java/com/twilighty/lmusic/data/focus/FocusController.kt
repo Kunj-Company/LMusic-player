@@ -163,6 +163,8 @@ class FocusController @Inject constructor(
     }
 
     fun start(config: FocusConfig, source: FocusMusicSource) {
+        // First, so the tap is felt before the service and alarm work below.
+        LMusicHaptics.get().success()
         _notice.value = null
         _exactAlarmNeeded.value = runCatching {
             context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == false
@@ -173,7 +175,6 @@ class FocusController @Inject constructor(
         publish()
         startService()
         scheduleNext()
-        LMusicHaptics.get().success()
         applyMusic(FocusPhase.Focus)
     }
 

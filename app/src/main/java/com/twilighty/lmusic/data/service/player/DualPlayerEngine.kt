@@ -32,6 +32,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp4.Mp4Extractor
+import com.twilighty.lmusic.data.crossfade.CrossfadeCurves
 import com.twilighty.lmusic.data.model.TransitionSettings
 import com.twilighty.lmusic.data.telegram.TelegramRepository
 import com.twilighty.lmusic.utils.envelope
@@ -88,13 +89,18 @@ class DualPlayerEngine @Inject constructor(
     private val jioSaavnStreamProxy: com.twilighty.lmusic.data.jiosaavn.JioSaavnStreamProxy,
     private val gdriveStreamProxy: com.twilighty.lmusic.data.gdrive.GDriveStreamProxy,
     private val telegramCacheManager: com.twilighty.lmusic.data.telegram.TelegramCacheManager,
-    private val connectivityStateHolder: com.twilighty.lmusic.presentation.viewmodel.ConnectivityStateHolder
+    private val connectivityStateHolder: com.twilighty.lmusic.presentation.viewmodel.ConnectivityStateHolder,
+    private val equalizerController: com.twilighty.lmusic.data.equalizer.EqualizerController
 ) {
     private companion object {
         private const val AUDIO_OFFLOAD_BUFFERING_FALLBACK_MS = 4_000L
         private const val MAX_AUXILIARY_TIMELINE_ITEMS = 200
+        /** About 25 s of a 160 kbps stream: enough to start and keep going while the network catches up. */
+        private const val STREAM_START_PRECACHE_BYTES = 512L * 1024
+        private const val STREAM_START_PRECACHE_TIMEOUT_MS = 2_500L
         private val LOCAL_MEDIA_SCHEMES = setOf("content", "file", "android.resource")
-        private val REMOTE_MEDIA_SCHEMES = setOf("http", "https", "telegram", "netease", "qqmusic", "navidrome", "jellyfin", "gdrive", "ytmusic", "jiosaavn")
+        /** Streamed schemes plus plain http(s): anything that needs the network to play. */
+        private val NETWORK_MEDIA_SCHEMES = REMOTE_MEDIA_SCHEMES + setOf("http", "https")
     }
 
     data class TransitionTarget(
@@ -107,6 +113,16 @@ class DualPlayerEngine @Inject constructor(
     var hiFiModeEnabled: Boolean = false
         private set
     private var audioOffloadEnabled = !shouldDisableAudioOffloadByDefault()
+
+    // Media3 skips custom audio processors in float output and under offload, so both are off
+    // while the equalizer is on. Starts from a saved hint so the first players are built right;
+    // MusicService corrects it once the real state has loaded. Read on the playback thread too.
+    @Volatile
+    private var equalizerEnabled = com.twilighty.lmusic.data.equalizer.EqualizerStore.readEnabledHint(context)
+    // A switch that arrived during a crossfade, applied when the transition ends.
+    private var pendingEqualizerEnabled: Boolean? = null
+    // The equalizer processors of the current players (one per player), released with them.
+    private val dspProcessors = mutableListOf<LMusicDspProcessor>()
     private var transitionJob: Job? = null
     private var bufferingFallbackJob: Job? = null
     private var transitionRunning = false
@@ -241,21 +257,19 @@ class DualPlayerEngine @Inject constructor(
                     val currentIndex = playerA.currentMediaItemIndex
                     if (currentIndex != C.INDEX_UNSET) {
                         val itemsToPreResolve = mutableListOf<Uri>()
-                        
-                        if (currentIndex + 1 < playerA.mediaItemCount) {
-                            playerA.getMediaItemAt(currentIndex + 1).localConfiguration?.uri?.let { 
-                                itemsToPreResolve.add(it) 
-                            }
-                        }
-                        if (currentIndex - 1 >= 0) {
-                            playerA.getMediaItemAt(currentIndex - 1).localConfiguration?.uri?.let { 
-                                itemsToPreResolve.add(it) 
+
+                        // The player's own neighbours respect shuffle and repeat.
+                        for (index in listOf(playerA.nextMediaItemIndex, playerA.previousMediaItemIndex)) {
+                            if (index == C.INDEX_UNSET || index == currentIndex) continue
+                            if (index !in 0 until playerA.mediaItemCount) continue
+                            playerA.getMediaItemAt(index).localConfiguration?.uri?.let {
+                                itemsToPreResolve.add(it)
                             }
                         }
 
                         for (uriToResolve in itemsToPreResolve) {
                             val scheme = uriToResolve.scheme
-                            if (scheme == "telegram" || scheme == "netease" || scheme == "qqmusic" || scheme == "navidrome" || scheme == "jellyfin" || scheme == "gdrive" || scheme == "ytmusic" || scheme == "jiosaavn") {
+                            if (scheme in REMOTE_MEDIA_SCHEMES) {
                                 resolveCloudUri(uriToResolve)
                             }
                         }
@@ -338,6 +352,7 @@ class DualPlayerEngine @Inject constructor(
         if (::playerB.isInitialized) {
             try { playerB.release() } catch (e: Exception) { /* Ignore */ }
         }
+        releaseDspProcessors()
 
         playerA = buildPlayer()
         playerB = buildPlayer()
@@ -418,7 +433,7 @@ class DualPlayerEngine @Inject constructor(
 
     private fun wakeModeFor(mediaItem: MediaItem?): Int {
         val scheme = mediaItem?.localConfiguration?.uri?.scheme?.lowercase()
-        return if (scheme != null && scheme in REMOTE_MEDIA_SCHEMES) {
+        return if (scheme != null && scheme in NETWORK_MEDIA_SCHEMES) {
             C.WAKE_MODE_NETWORK
         } else {
             C.WAKE_MODE_LOCAL
@@ -457,7 +472,8 @@ class DualPlayerEngine @Inject constructor(
     }
 
     private fun disableAudioOffloadForSession(reason: String) {
-        if (!audioOffloadEnabled) return
+        // With the equalizer on, offload is already off; there is nothing to fall back from.
+        if (!audioOffloadEnabled || equalizerEnabled) return
         if (transitionRunning) {
             Timber.tag("DualPlayerEngine").w("Skipping offload fallback during active transition. %s", reason)
             return
@@ -486,6 +502,7 @@ class DualPlayerEngine @Inject constructor(
         playerA.removeAnalyticsListener(masterPlayerListener)
         playerA.release()
         playerB.release()
+        releaseDspProcessors()
 
         playerA = buildPlayer()
         playerB = buildPlayer()
@@ -521,6 +538,13 @@ class DualPlayerEngine @Inject constructor(
 
             AudioDecoderPolicy.selectPlatformDecoders(mimeType, decoderInfos)
         }
+        val floatOutput = hiFiModeEnabled && !equalizerEnabled
+        val offloadAllowed = audioOffloadEnabled && !equalizerEnabled
+        val dspProcessor = LMusicDspProcessor(
+            source = equalizerController,
+            enabled = { equalizerEnabled }
+        )
+        dspProcessors.add(dspProcessor)
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -528,14 +552,9 @@ class DualPlayerEngine @Inject constructor(
                 enableAudioOutputPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(hiFiModeEnabled)
+                    .setEnableFloatOutput(floatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioProcessorChain(
-                        DefaultAudioSink.DefaultAudioProcessorChain(
-                            HiResSampleRateCapAudioProcessor(),
-                            SurroundDownmixProcessor()
-                        )
-                    )
+                    .setAudioProcessorChain(LMusicAudioProcessorChain(dspProcessor))
                     .build()
             }
 
@@ -569,7 +588,7 @@ class DualPlayerEngine @Inject constructor(
             ) {
                 // Audio-only player: skip camera motion renderers.
             }
-        }.setEnableAudioFloatOutput(hiFiModeEnabled)
+        }.setEnableAudioFloatOutput(floatOutput)
          .setMediaCodecSelector(mediaCodecSelector)
          .setEnableDecoderFallback(true)
          .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -586,14 +605,24 @@ class DualPlayerEngine @Inject constructor(
                     return dataSpec.buildUpon().setUri(current).build()
                 }
                 val scheme = uri.scheme
-                if (scheme in REMOTE_MEDIA_SCHEMES) {
+                if (scheme in NETWORK_MEDIA_SCHEMES) {
                     val originalUri = uri.toString()
                     val resolved = resolvedUriCache.get(originalUri)
                     if (resolved != null) {
                         return dataSpec.buildUpon().setUri(resolved).build()
                     }
-                    
-                    Timber.tag("DualPlayerEngine").d("resolveDataSpec: Cache MISS for %s - attempting to use original URI", scheme)
+
+                    // DefaultDataSource cannot open custom schemes (ytmusic://, jiosaavn://, ...).
+                    // This runs on a loader thread, so resolving synchronously here is safe.
+                    if (scheme != "http" && scheme != "https") {
+                        Timber.tag("DualPlayerEngine").d("resolveDataSpec: Cache MISS for %s - resolving now", scheme)
+                        val fresh = runCatching { runBlocking { resolveCloudUri(uri) } }
+                            .onFailure { Timber.tag("DualPlayerEngine").w(it, "resolveDataSpec: resolve failed for %s", scheme) }
+                            .getOrNull()
+                        if (fresh != null && fresh != uri) {
+                            return dataSpec.buildUpon().setUri(fresh).build()
+                        }
+                    }
                 }
                 return dataSpec
             }
@@ -606,7 +635,8 @@ class DualPlayerEngine @Inject constructor(
             .setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 60_000, 5_000, 5_000)
+            // Start after 2.5 s of audio (ExoPlayer's default); after a stall, wait for 5 s.
+            .setBufferDurationsMs(30_000, 60_000, 2_500, 5_000)
             .build()
 
         return ExoPlayer.Builder(context, renderersFactory)
@@ -616,7 +646,7 @@ class DualPlayerEngine @Inject constructor(
             setAudioAttributes(audioAttributes, false)
             val offloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
                 .setAudioOffloadMode(
-                    if (audioOffloadEnabled) {
+                    if (offloadAllowed) {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
                     } else {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -628,6 +658,9 @@ class DualPlayerEngine @Inject constructor(
                 .build()
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_LOCAL)
+            // New players start in local mode: forget the old mode, or a rebuild during a
+            // stream would skip re-applying WAKE_MODE_NETWORK (no Wi-Fi lock for the stream).
+            currentWakeMode = C.WAKE_MODE_LOCAL
             playWhenReady = false
         }
     }
@@ -643,9 +676,16 @@ class DualPlayerEngine @Inject constructor(
         val currentAbsoluteIndex = resolveCurrentAbsoluteIndex(currentMediaItem, snapshot)
         if (currentAbsoluteIndex == C.INDEX_UNSET) return null
 
-        val targetIndex = when (repeatMode) {
-            Player.REPEAT_MODE_ONE -> currentAbsoluteIndex
-            else -> currentAbsoluteIndex + 1
+        val targetIndex = when {
+            repeatMode == Player.REPEAT_MODE_ONE -> currentAbsoluteIndex
+            // A windowed, unshuffled queue continues past the end of the player's window.
+            activePlayerUsesWindowedQueue && !playerA.shuffleModeEnabled -> currentAbsoluteIndex + 1
+            else -> {
+                // The player's next index follows its shuffle order and repeat mode.
+                val next = playerA.nextMediaItemIndex
+                if (next == C.INDEX_UNSET) return null
+                if (activePlayerUsesWindowedQueue) activeWindowStartIndex + next else next
+            }
         }
 
         val targetItem = snapshot.getOrNull(targetIndex) ?: return null
@@ -664,6 +704,34 @@ class DualPlayerEngine @Inject constructor(
         }
         hiFiModeEnabled = enabled
         rebuildPlayersPreservingMasterState("Hi-Fi mode set to $enabled")
+    }
+
+    /**
+     * Switches the players between the equalizer pipeline (16-bit processors, no offload, no float
+     * output) and the normal one. Rebuilds both players, keeping the queue and position; a switch
+     * during a crossfade waits for the transition to end.
+     */
+    fun setEqualizerEnabled(enabled: Boolean) {
+        if (transitionRunning) {
+            pendingEqualizerEnabled = enabled.takeIf { it != equalizerEnabled }
+            return
+        }
+        pendingEqualizerEnabled = null
+        if (equalizerEnabled == enabled) return
+        equalizerEnabled = enabled
+        if (isReleased || !::playerA.isInitialized) return
+        rebuildPlayersPreservingMasterState("Equalizer pipeline set to $enabled")
+    }
+
+    private fun applyPendingEqualizerSwitch() {
+        val pending = pendingEqualizerEnabled ?: return
+        if (transitionRunning || isReleased) return
+        setEqualizerEnabled(pending)
+    }
+
+    private fun releaseDspProcessors() {
+        dspProcessors.forEach { it.release() }
+        dspProcessors.clear()
     }
 
     suspend fun resolveCloudUri(uri: Uri): Uri = withContext(Dispatchers.IO) {
@@ -763,10 +831,25 @@ class DualPlayerEngine @Inject constructor(
     fun knownStreamBitrate(uri: Uri): Int? =
         youTubeMusicStreamProxy.knownBitrate(uri) ?: jioSaavnStreamProxy.knownBitrate(uri)
 
+    /**
+     * Gets a YouTube song ready before it replaces what is playing: finds its stream and
+     * caches its first bytes, so the switch is near-instant. Returns false when no stream
+     * can be found, so the caller can leave the current song playing. Other URIs: true.
+     */
+    suspend fun prepareStreamedStart(uri: Uri): Boolean {
+        if (uri.scheme != "ytmusic") return true
+        val proxyUri = resolveCloudUri(uri)
+        if (!youTubeMusicStreamProxy.hasStream(uri.toString())) return false
+        if (proxyUri != uri) {
+            youTubeMusicCache.precacheStart(proxyUri, STREAM_START_PRECACHE_BYTES, STREAM_START_PRECACHE_TIMEOUT_MS)
+        }
+        return true
+    }
+
     suspend fun resolveMediaItem(mediaItem: MediaItem): MediaItem {
         val uri = mediaItem.localConfiguration?.uri ?: return mediaItem
         val scheme = uri.scheme
-        if (scheme !in REMOTE_MEDIA_SCHEMES) return mediaItem
+        if (scheme !in NETWORK_MEDIA_SCHEMES) return mediaItem
         val resolvedUri = resolveCloudUri(uri)
         return if (resolvedUri == uri) mediaItem else mediaItem.buildUpon().setUri(resolvedUri).build()
     }
@@ -842,12 +925,13 @@ class DualPlayerEngine @Inject constructor(
         setPauseAtEndOfMediaItems(false)
     }
 
-    fun performTransition(settings: TransitionSettings) {
+    /** [smartCurves] replace the curves of [settings] for a smart crossfade (local files). */
+    fun performTransition(settings: TransitionSettings, smartCurves: CrossfadeCurves? = null) {
         transitionJob?.cancel()
         transitionRunning = true
         transitionJob = scope.launch {
             try {
-                performOverlapTransition(settings)
+                performOverlapTransition(settings, smartCurves)
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
                     Timber.tag("TransitionDebug").e(e, "Error performing transition")
@@ -858,11 +942,13 @@ class DualPlayerEngine @Inject constructor(
             } finally {
                 transitionRunning = false
                 onTransitionFinishedListeners.forEach { it() }
+                // Posted, so the listeners above and any player callback in progress finish first.
+                if (pendingEqualizerEnabled != null) scope.launch { applyPendingEqualizerSwitch() }
             }
         }
     }
 
-    private suspend fun performOverlapTransition(settings: TransitionSettings) {
+    private suspend fun performOverlapTransition(settings: TransitionSettings, smartCurves: CrossfadeCurves? = null) {
         if (playerB.mediaItemCount == 0) {
             playerA.volume = 1f
             setPauseAtEndOfMediaItems(false)
@@ -900,8 +986,8 @@ class DualPlayerEngine @Inject constructor(
         while (true) {
             val elapsed = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtMost(duration)
             val progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
-            val volIn = envelope(progress, settings.curveIn)
-            val volOut = 1f - envelope(progress, settings.curveOut)
+            val volIn = smartCurves?.incoming?.incomingGain(progress) ?: envelope(progress, settings.curveIn)
+            val volOut = smartCurves?.outgoing?.outgoingGain(progress) ?: (1f - envelope(progress, settings.curveOut))
             val incomingTarget = incomingTrackReplayGainVolume ?: 1f
             incomingPlayer.volume = (volIn * incomingTarget).coerceIn(0f, 1f)
             outgoingPlayer.volume = (volOut * outgoingStartVolume).coerceIn(0f, 1f)
@@ -927,6 +1013,9 @@ class DualPlayerEngine @Inject constructor(
         playerB.pauseAtEndOfMediaItems = false
         playerA.addListener(masterPlayerListener)
         playerA.addAnalyticsListener(masterPlayerListener)
+        // The new master got no onMediaItemTransition here: match the wake mode to its song
+        // (Wi-Fi lock for a stream, none for a phone file).
+        applyWakeModeForCurrentItem()
         if (playerA.playWhenReady) requestAudioFocus()
 
         onPlayerSwappedListeners.forEach { it(playerA) }
@@ -1068,6 +1157,7 @@ class DualPlayerEngine @Inject constructor(
             playerA.release()
         }
         if (::playerB.isInitialized) playerB.release()
+        releaseDspProcessors()
         isReleased = true
     }
 }

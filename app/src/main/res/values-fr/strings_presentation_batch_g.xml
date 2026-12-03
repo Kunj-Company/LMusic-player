@@ -276,12 +276,6 @@
     <string name="presentation_batch_g_cd_selected">Sélectionné</string>
     <string name="presentation_batch_g_changelog_title">Journal des modifications</string>
     <string name="presentation_batch_g_changelog_view_github">Voir sur GitHub</string>
-    <string name="presentation_batch_g_presets_saved_title">Préréglages enregistrés</string>
-    <string name="presentation_batch_g_presets_empty">Aucun préréglage personnalisé enregistré pour l\'instant.</string>
-    <string name="presentation_batch_g_presets_cd_unpin">Détacher</string>
-    <string name="presentation_batch_g_presets_cd_pin">Épingler</string>
-    <string name="presentation_batch_g_presets_cd_rename">Renommer</string>
-    <string name="presentation_batch_g_presets_cd_delete">Supprimer</string>
     <string name="presentation_batch_g_beta_sheet_version">Bêta 0.6.0</string>
     <string name="presentation_batch_g_beta_sheet_welcome_title">Bienvenue dans LMusic 0.6.0-bêta</string>
     <string name="presentation_batch_g_beta_sheet_welcome_body">Cette bêta se concentre désormais sur la stabilité, les performances et la lecture multi-appareils tout en intégrant de nouvelles fonctionnalités majeures.</string>

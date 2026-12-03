@@ -99,7 +99,7 @@ private val TrackGrey = androidx.compose.ui.graphics.Color(0xFF1A1A1C)
 private val LineGrey = androidx.compose.ui.graphics.Color(0xFF3F3F44)
 
 @OptIn(ExperimentalTextApi::class)
-private val ThinDisplay = FontFamily(
+internal val ThinDisplay = FontFamily(
     Font(
         resId = R.font.bricolage_variable,
         weight = FontWeight.ExtraLight,
@@ -107,7 +107,7 @@ private val ThinDisplay = FontFamily(
     )
 )
 
-private fun animationsOff(context: Context): Boolean = runCatching {
+internal fun animationsOff(context: Context): Boolean = runCatching {
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 }.getOrDefault(false)
 

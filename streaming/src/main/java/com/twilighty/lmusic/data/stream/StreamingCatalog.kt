@@ -10,6 +10,10 @@ interface StreamingTrack {
     val title: String
     val artist: String
     val thumbnailUrl: String?
+    /** Album name, blank when the service doesn't give one. */
+    val albumName: String get() = ""
+    /** Length in milliseconds, 0 when unknown. */
+    val durationMs: Long get() = 0L
 }
 
 /** A playlist, album or artist that opens as its own page. */
@@ -20,6 +24,10 @@ interface StreamingCollection {
     val thumbnailUrl: String?
     /** Only playlists and albums can be imported as LMusic playlists. */
     val importable: Boolean
+    /** Artists are drawn round; playlists and albums square. */
+    val isArtist: Boolean get() = !importable
+    /** True for albums (as opposed to playlists and artists). */
+    val isAlbum: Boolean get() = false
 }
 
 interface StreamingShelf<T : StreamingTrack, C : StreamingCollection> {

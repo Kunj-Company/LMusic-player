@@ -60,6 +60,8 @@
     <string name="setcat_lyrics_embedded_first">Embedded First</string>
     <string name="setcat_lyrics_online_first">Online First</string>
     <string name="setcat_lyrics_local_first">Local (.lrc) First</string>
+    <string name="setcat_find_synced_lyrics_online_title">Find synced lyrics online</string>
+    <string name="setcat_find_synced_lyrics_online_subtitle">When a song on this device has no timed lyrics, look them up on LRCLIB as it plays and keep them for offline use.</string>
     <string name="setcat_reset_imported_lyrics_title">Reset Imported Lyrics</string>
     <string name="setcat_reset_imported_lyrics_subtitle">Remove all imported lyrics from the database.</string>
 
@@ -108,6 +110,8 @@
     <string name="setcat_navbar_style_full_width">Full Width</string>
     <string name="setcat_compact_mode_title">Compact mode</string>
     <string name="setcat_compact_mode_subtitle">Show only icons and reduce the navbar height.</string>
+    <string name="setcat_liquid_glass_effects_title">Liquid glass effects</string>
+    <string name="setcat_liquid_glass_effects_subtitle">Bend what scrolls behind the navbar and make it squish when touched. Uses more battery and GPU; pauses in Battery Saver.</string>
     <string name="setcat_navbar_corner_title">NavBar Corner Radius</string>
     <string name="setcat_navbar_corner_subtitle">Adjust the corner radius of the navigation bar.</string>
     <string name="setcat_lyrics_screen">Lyrics Screen</string>
@@ -135,6 +139,20 @@
     <string name="setcat_battery_optimization_title">Battery Optimization</string>
     <string name="setcat_battery_optimization_subtitle">Disable battery optimization to prevent playback interruptions.</string>
     <string name="toast_battery_already_disabled">Battery optimization is already disabled</string>
+    <string name="setcat_battery_optimization_status_off">Off for LMusic. Android\'s battery optimization will not stop playback.</string>
+    <string name="setcat_battery_optimization_status_on">On for LMusic. Android may stop playback in the background. Tap to turn it off.</string>
+    <string name="background_help_title">Music stops in the background?</string>
+    <string name="background_help_subtitle">Some phones have their own battery manager that closes apps. See what to allow on this phone.</string>
+    <string name="background_help_intro">LMusic keeps playing through a media notification, which Android allows. Some phone makers add their own battery manager that can still close it. Allow LMusic there too:</string>
+    <string name="background_help_steps_xiaomi">Xiaomi, Redmi and POCO: open Settings › Apps › Manage apps › LMusic. Turn on Autostart and set Battery saver to No restrictions. In the recent apps screen, long-press LMusic and tap the lock.</string>
+    <string name="background_help_steps_oppo">OPPO, realme and OnePlus: open Settings › Apps › App management › LMusic › Battery usage. Allow background activity and auto-launch. In the recent apps screen, open the LMusic menu and tap Lock.</string>
+    <string name="background_help_steps_vivo">vivo and iQOO: open Settings › Battery › Background power consumption management and allow LMusic. Then allow LMusic under Settings › Apps › Autostart.</string>
+    <string name="background_help_steps_samsung">Samsung: open Settings › Apps › LMusic › Battery and choose Unrestricted. Then open Settings › Battery › Background usage limits and add LMusic to Never auto sleeping apps.</string>
+    <string name="background_help_steps_huawei">Huawei and Honor: open Settings › Battery › App launch. Turn off Manage automatically for LMusic, then allow Auto-launch and Run in background.</string>
+    <string name="background_help_steps_other">Open Settings › Apps › LMusic › Battery (or App battery usage) and choose Unrestricted.</string>
+    <string name="background_help_note">Menu names differ between system versions. If the button cannot open your phone\'s battery manager, it opens LMusic\'s app info page instead.</string>
+    <string name="background_help_open_settings">Open settings</string>
+    <string name="background_help_close">Close</string>
     <string name="setcat_replaygain_section">Volume Normalization (ReplayGain)</string>
     <string name="setcat_replaygain_enable_title">Enable ReplayGain</string>
     <string name="setcat_replaygain_enable_subtitle">Normalize volume levels using ReplayGain metadata from audio files.</string>
@@ -204,6 +222,10 @@
     <string name="setcat_create_backup">Create Backup</string>
     <string name="setcat_export_backup_title">Export Backup</string>
     <string name="setcat_export_backup_subtitle">%1$s Creates a .pxpl backup file.</string>
+    <string name="setcat_auto_backup_title">Automatic backup</string>
+    <string name="setcat_auto_backup_subtitle_off">Back up everything once a week, keeping the last %1$d files.</string>
+    <string name="setcat_auto_backup_subtitle_never">Weekly, last %1$d kept in %2$s. Removed if you uninstall LMusic, so copy one elsewhere now and then.</string>
+    <string name="setcat_auto_backup_subtitle_last">Last backup %1$s. Last %2$d kept in %3$s. Removed if you uninstall LMusic, so copy one elsewhere now and then.</string>
     <string name="setcat_restore_backup_section">Restore Backup</string>
     <string name="setcat_import_backup_title">Import Backup</string>
     <string name="setcat_import_backup_subtitle">Browse or pick from recent backups. Selected data will replace current data.</string>

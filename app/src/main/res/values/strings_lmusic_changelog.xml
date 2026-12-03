@@ -1,5 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="lmusic_changelog_150_highlights">
+        <item>A new built-in equalizer that works the same on every phone and output, with per-device profiles.</item>
+        <item>Redesigned YouTube Music and JioSaavn pages, and YouTube Music sign-in that works.</item>
+        <item>A new Search with top results, genre artwork and a header that gets out of the way.</item>
+        <item>Settings rebuilt around the six things you change most, with search.</item>
+        <item>A liquid-glass navigation bar, smart crossfade and a bedside clock for the sleep timer.</item>
+        <item>A Recap story of your listening, ready to share.</item>
+    </string-array>
+    <string-array name="lmusic_changelog_150_improvements">
+        <item>Long YouTube songs start much faster, and starting one no longer stops your music first.</item>
+        <item>Songs that can\'t play are skipped with a message instead of stopping the queue.</item>
+        <item>Your mix uses only songs on your phone. Synced lyrics are found online for more songs.</item>
+        <item>Backups now include played streaming songs, skip history and streaming settings, and can run weekly.</item>
+        <item>Faster flip-to-pause, snappier vibration, smoother player and 120 Hz support.</item>
+        <item>Many fixes: clipped artist names, the queue sheet, compact Library tabs, the cast sheet and more.</item>
+    </string-array>
     <string-array name="lmusic_changelog_140_highlights">
         <item>Noise generator in Focus, and a new Sleep space.</item>
         <item>Screensaver when charging in landscape, made for OLED screens.</item>

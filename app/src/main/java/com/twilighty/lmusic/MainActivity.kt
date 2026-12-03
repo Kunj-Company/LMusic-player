@@ -54,7 +54,6 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -108,6 +108,8 @@ import com.twilighty.lmusic.data.worker.SyncManager
 import com.twilighty.lmusic.data.worker.SyncProgress
 import com.twilighty.lmusic.presentation.components.AllFilesAccessDialog
 import com.twilighty.lmusic.presentation.components.AppSidebarDrawer
+import com.twilighty.lmusic.presentation.components.BottomNavScrim
+import com.twilighty.lmusic.presentation.components.StatusBarScrim
 import com.twilighty.lmusic.presentation.components.CrashReportDialog
 import com.twilighty.lmusic.presentation.components.DismissUndoBar
 import com.twilighty.lmusic.presentation.components.DrawerDestination
@@ -119,6 +121,12 @@ import com.twilighty.lmusic.presentation.components.PlayStoreAnnouncementDialog
 import com.twilighty.lmusic.presentation.components.PlayStoreAnnouncementUiModel
 import com.twilighty.lmusic.presentation.components.UnifiedPlayerSheetV2
 import com.twilighty.lmusic.presentation.components.calculatePlayerSheetCollapsedTargetY
+import com.twilighty.lmusic.presentation.components.liquidGlassNavBar
+import com.twilighty.lmusic.presentation.components.rememberLiquidGlassNavBarColors
+import com.twilighty.lmusic.presentation.components.rememberLiquidGlassNavBarState
+import com.twilighty.lmusic.presentation.components.LiquidGlassNavBarShadowElevation
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.twilighty.lmusic.presentation.components.resolveNavBarOccupiedHeight
 import com.twilighty.lmusic.presentation.components.resolveNavBarSurfaceHeight
 import com.twilighty.lmusic.presentation.components.sanitizeNavigationBarBottomInset
@@ -129,6 +137,7 @@ import com.twilighty.lmusic.presentation.viewmodel.MainViewModel
 import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
 import com.twilighty.lmusic.ui.theme.LMusicTheme
 import com.twilighty.lmusic.utils.CrashHandler
+import com.twilighty.lmusic.utils.installHighRefreshRate
 import com.twilighty.lmusic.utils.AppLocaleManager
 import com.twilighty.lmusic.utils.LogUtils
 import dagger.hilt.android.AndroidEntryPoint
@@ -212,6 +221,8 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
+        // Smooth motion: ask for the display's fastest mode (utils/HighRefreshRate.kt).
+        installHighRefreshRate()
 
         // MD3 Optimization: Release Splash Screen immediately to render UI skeleton.
         // Data loading is handled via optimistic UI and smooth transitions.
@@ -631,6 +642,7 @@ class MainActivity : ComponentActivity() {
                 Screen.ArtistSettings.route,
                 Screen.Equalizer.route,
                 Screen.SettingsCategory.route,
+                Screen.SettingsPage.route,
                 Screen.DelimiterConfig.route,
                 Screen.PaletteStyle.route,
                 Screen.RecentlyPlayed.route,
@@ -735,6 +747,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // The page content is the blur source for the liquid-glass bottom bar.
+        val navBarHazeState = rememberHazeState()
+        // Settings › Appearance › Liquid glass effects (off by default). Null = the plain glass bar.
+        val navBarLiquidGlassEnabled by userPreferencesRepository.navBarLiquidGlassEffectsFlow
+            .collectAsStateWithLifecycle(initialValue = false)
+        val navBarLiquidGlass = rememberLiquidGlassNavBarState(enabled = navBarLiquidGlassEnabled)
+
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
         val scope = rememberCoroutineScope()
         val announcementService = remember { GitHubAnnouncementPropertiesService() }
@@ -800,21 +819,26 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxSize(),
                 bottomBar = {
                     if (shouldRenderNavigationBar) {
-                        val playerContentExpansionFraction = playerViewModel.playerContentExpansionFraction.value
+                        // Read only inside derivedStateOf / graphicsLayer below. Reading the value here
+                        // recomposed the whole bar on every frame of a player sheet drag.
+                        val playerExpansionAnimatable = playerViewModel.playerContentExpansionFraction
                         val currentSongId by remember {
                             playerViewModel.stablePlayerState
                                 .map { it.currentSong?.id }
                                 .distinctUntilChanged()
                         }.collectAsStateWithLifecycle(initialValue = null)
                         val showPlayerContentArea = currentSongId != null
-                        val navBarElevation = 3.dp
+                        val navBarElevation = LiquidGlassNavBarShadowElevation
+                        val glassColors = rememberLiquidGlassNavBarColors()
 
                         val playerContentActualBottomRadiusTargetValue by remember(
                             navBarStyle,
                             showPlayerContentArea,
-                            playerContentExpansionFraction,
+                            navBarCornerRadius,
+                            playerExpansionAnimatable,
                         ) {
                             derivedStateOf {
+                                val playerContentExpansionFraction = playerExpansionAnimatable.value
                                 if (navBarStyle == NavBarStyle.FULL_WIDTH) {
                                     return@derivedStateOf lerp(navBarCornerRadius.dp, 26.dp, playerContentExpansionFraction)
                                 }
@@ -839,9 +863,6 @@ class MainActivity : ComponentActivity() {
                             ),
                             label = "PlayerContentBottomRadius"
                         )
-
-                        val navBarHideFraction = if (showPlayerContentArea) playerContentExpansionFraction else 0f
-                        val navBarHideFractionClamped = navBarHideFraction.coerceIn(0f, 1f)
 
                         val animatedNavBarCornerRadius by animateDpAsState(
                             targetValue = navBarCornerRadius.dp,
@@ -871,16 +892,6 @@ class MainActivity : ComponentActivity() {
                         val bottomBarPaddingPx = remember(bottomBarPadding, density) {
                             with(density) { bottomBarPadding.toPx() }
                         }
-                        val animatedTranslationY by remember(
-                            navBarHideFractionClamped,
-                            componentHeightPx,
-                            shadowOverflowPx,
-                            bottomBarPaddingPx,
-                        ) {
-                            derivedStateOf {
-                                (componentHeightPx + shadowOverflowPx + bottomBarPaddingPx) * navBarHideFractionClamped
-                            }
-                        }
 
                         Box(
                             modifier = Modifier
@@ -899,14 +910,32 @@ class MainActivity : ComponentActivity() {
                                     .padding(bottom = bottomBarPadding)
                                     .onSizeChanged { componentHeightPx = it.height }
                                     .graphicsLayer {
-                                        translationY = animatedTranslationY
+                                        // The bar slides out as the player expands. Read in the
+                                        // layer block so a drag only moves the layer.
+                                        val navBarHideFraction = if (showPlayerContentArea) {
+                                            playerExpansionAnimatable.value.coerceIn(0f, 1f)
+                                        } else {
+                                            0f
+                                        }
+                                        translationY =
+                                            (componentHeightPx + shadowOverflowPx + bottomBarPaddingPx) * navBarHideFraction
                                         alpha = 1f
                                     }
                                     .height(navBarHeight)
-                                    .padding(horizontal = horizontalPadding),
-                                color = NavigationBarDefaults.containerColor,
-                                shape = actualShape,
-                                shadowElevation = navBarElevation
+                                    .padding(horizontal = horizontalPadding)
+                                    .liquidGlassNavBar(
+                                        shape = actualShape,
+                                        hazeState = navBarHazeState,
+                                        colors = glassColors,
+                                        fullWidth = navBarStyle == NavBarStyle.FULL_WIDTH,
+                                        shadowElevation = navBarElevation,
+                                        liquidGlass = navBarLiquidGlass
+                                    ),
+                                // The glass modifier paints the surface; Surface only keeps the
+                                // shape, content colour and touch blocking.
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                shape = actualShape
                             ) {
                                 PlayerInternalNavigationBar(
                                     navController = navController,
@@ -916,6 +945,10 @@ class MainActivity : ComponentActivity() {
                                     compactMode = navBarCompactMode,
                                     bottomBarPadding = bottomBarPadding,
                                     onSearchIconDoubleTap = onSearchIconDoubleTap,
+                                    liquidGlass = navBarLiquidGlass,
+                                    hazeState = navBarHazeState,
+                                    topCornerRadius = playerContentActualBottomRadius,
+                                    bottomCornerRadius = animatedNavBarCornerRadius,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -954,13 +987,31 @@ class MainActivity : ComponentActivity() {
                             bottomSpacerPx = spacerPx
                         )
 
-                        AppNavigation(
-                            playerViewModel = playerViewModel,
-                            navController = navController,
-                            paddingValues = innerPadding,
-                            userPreferencesRepository = userPreferencesRepository,
-                            onSearchBarActiveChange = { isSearchBarActive = it },
-                            onOpenSidebar = { scope.launch { drawerState.open() } }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(navBarHazeState)
+                        ) {
+                            AppNavigation(
+                                playerViewModel = playerViewModel,
+                                navController = navController,
+                                paddingValues = innerPadding,
+                                userPreferencesRepository = userPreferencesRepository,
+                                onSearchBarActiveChange = { isSearchBarActive = it },
+                                onOpenSidebar = { scope.launch { drawerState.open() } }
+                            )
+                        }
+
+                        // Shared edge scrims: drawn over every page but under the player sheet
+                        // (so the expanded player covers them) and under the nav bar.
+                        StatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
+                        val miniPlayerShown = showPlayerContentInitially && !shouldHideMiniPlayer
+                        BottomNavScrim(
+                            height = visibleNavBarOccupiedHeight +
+                                (if (miniPlayerShown) MiniPlayerHeight + MiniPlayerBottomSpacer else 0.dp) +
+                                56.dp,
+                            visibility = navBarVisibilityProgress,
+                            modifier = Modifier.align(Alignment.BottomCenter)
                         )
 
                         UnifiedPlayerSheetV2(

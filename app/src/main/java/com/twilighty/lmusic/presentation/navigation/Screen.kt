@@ -13,6 +13,16 @@ sealed class Screen(val route: String) {
     object SettingsCategory : Screen("settings_category/{categoryId}") {
         fun createRoute(categoryId: String) = "settings_category/$categoryId"
     }
+    /**
+     * A page of the redesigned Settings (presentation/settings). `pageId` is a
+     * `SettingsPage.id`; `rowId` optionally names the row to scroll to and highlight.
+     * Build routes with `SettingsNav.pageRoute(...)` / `NavController.openSettingsPage(...)`.
+     */
+    object SettingsPage : Screen("settings_page/{pageId}?highlight={rowId}") {
+        fun createRoute(pageId: String, highlightRowId: String? = null) =
+            if (highlightRowId.isNullOrBlank()) "settings_page/$pageId"
+            else "settings_page/$pageId?highlight=$highlightRowId"
+    }
     object PaletteStyle : Screen("palette_style_settings")
     object Experimental : Screen("experimental_settings")
     object SmartFeatures : Screen("smart_features_settings")

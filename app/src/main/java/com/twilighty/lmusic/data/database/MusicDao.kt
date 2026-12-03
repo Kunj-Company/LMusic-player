@@ -90,6 +90,13 @@ data class DeviceCapabilitySongRow(
     val sourceType: Int
 )
 
+/** A genre's songs on one album, with that album's local cover (see [MusicDao.getGenreAlbumArtRows]). */
+data class GenreAlbumArtRow(
+    val genre: String?,
+    val artUri: String?,
+    val songCount: Int
+)
+
 @Dao
 interface MusicDao {
 
@@ -366,6 +373,9 @@ interface MusicDao {
     @Query("SELECT DISTINCT parent_directory_path FROM songs")
     suspend fun getDistinctParentDirectories(): List<String>
 
+    @Query("SELECT DISTINCT parent_directory_path FROM songs ORDER BY parent_directory_path")
+    fun observeDistinctParentDirectories(): kotlinx.coroutines.flow.Flow<List<String>>
+
     // --- Song Queries ---
     // Updated getSongs to include Telegram songs (negative IDs) regardless of directory filter
     @Query("SELECT " + SONG_LIST_PROJECTION + """
@@ -627,9 +637,12 @@ interface MusicDao {
         SELECT """ + SONG_LIST_PROJECTION + """
         FROM songs
         WHERE (:applyDirectoryFilter = 0 OR id < 0 OR parent_directory_path IN (:allowedParentDirs))
+        AND source_type = 0
+        AND (content_uri_string LIKE 'content://%' OR content_uri_string LIKE 'file://%' OR content_uri_string LIKE '/%')
         ORDER BY date_added DESC, id DESC
         LIMIT :limit
     """)
+    // Home's "Your mix" fallback: newest songs on the phone only (see OfflineSongFilter).
     fun getHomeMixPreviewSongs(
         limit: Int,
         allowedParentDirs: List<String>,
@@ -1580,6 +1593,27 @@ interface MusicDao {
         allowedParentDirs: List<String>,
         applyDirectoryFilter: Boolean
     ): Flow<Boolean>
+
+    /**
+     * One row per (genre, album): how many songs it has and one cover, for Search's genre tiles.
+     * Covers at http(s) URLs are left out, so browsing genres never goes online.
+     */
+    @Query("""
+        SELECT genre AS genre,
+            MAX(CASE
+                WHEN album_art_uri_string IS NOT NULL AND album_art_uri_string != ''
+                    AND album_art_uri_string NOT LIKE 'http%'
+                THEN album_art_uri_string
+            END) AS artUri,
+            COUNT(*) AS songCount
+        FROM songs
+        WHERE (:applyDirectoryFilter = 0 OR id < 0 OR parent_directory_path IN (:allowedParentDirs))
+        GROUP BY genre, album_id
+    """)
+    fun getGenreAlbumArtRows(
+        allowedParentDirs: List<String>,
+        applyDirectoryFilter: Boolean
+    ): Flow<List<GenreAlbumArtRow>>
 
     // --- Combined Queries (Potentially useful for more complex scenarios) ---
     // E.g., Get all album art URIs from songs (could be useful for theme preloading from SSoT)

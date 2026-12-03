@@ -53,9 +53,13 @@ import com.twilighty.lmusic.presentation.screens.RecentlyPlayedScreen
 import com.twilighty.lmusic.presentation.screens.AboutScreen
 import com.twilighty.lmusic.presentation.screens.SearchScreen
 import com.twilighty.lmusic.presentation.screens.StatsScreen
-import com.twilighty.lmusic.presentation.screens.SettingsScreen
-import com.twilighty.lmusic.presentation.screens.SettingsCategoryScreen
-import com.twilighty.lmusic.presentation.screens.EqualizerScreen
+import com.twilighty.lmusic.presentation.settings.SettingsHomeScreen
+import com.twilighty.lmusic.presentation.settings.SettingsNav
+import com.twilighty.lmusic.presentation.settings.SettingsPage
+import com.twilighty.lmusic.presentation.settings.SettingsPageScreen
+import com.twilighty.lmusic.presentation.settings.SettingsRowIds
+import com.twilighty.lmusic.presentation.settings.openSettingsPage
+import com.twilighty.lmusic.presentation.equalizer.EqualizerScreen
 import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
 import com.twilighty.lmusic.presentation.viewmodel.PlaylistViewModel
 import kotlinx.coroutines.flow.first
@@ -208,13 +212,44 @@ fun AppNavigation(
                 popExitTransition = { popExitTransition() },
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    SettingsScreen(
+                    SettingsHomeScreen(
                         navController = navController,
                         playerViewModel = playerViewModel,
                         onNavigationIconClick = {
                             navController.popBackStack()
                         }
                     )
+                }
+            }
+            composable(
+                route = Screen.SettingsPage.route,
+                arguments = listOf(
+                    navArgument(SettingsNav.ARG_PAGE_ID) { type = NavType.StringType },
+                    navArgument(SettingsNav.ARG_HIGHLIGHT_ROW_ID) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                ),
+                enterTransition = { enterTransition() },
+                exitTransition = { exitTransition() },
+                popEnterTransition = { popEnterTransition() },
+                popExitTransition = { popExitTransition() },
+            ) { backStackEntry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    val page = SettingsPage.fromId(
+                        backStackEntry.arguments?.getString(SettingsNav.ARG_PAGE_ID)
+                    )
+                    if (page != null) {
+                        SettingsPageScreen(
+                            page = page,
+                            navController = navController,
+                            playerViewModel = playerViewModel,
+                            onBackClick = { navController.popBackStack() },
+                            highlightRowId = backStackEntry.arguments
+                                ?.getString(SettingsNav.ARG_HIGHLIGHT_ROW_ID)
+                        )
+                    }
                 }
             }
             composable(
@@ -256,15 +291,25 @@ fun AppNavigation(
                 popEnterTransition = { popEnterTransition() },
                 popExitTransition = { popExitTransition() },
             ) { backStackEntry ->
+                // The old route, kept for old callers and deep links: it shows the page the
+                // category became, or forwards to the screen that replaced it.
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     val categoryId = backStackEntry.arguments?.getString("categoryId")
-                    if (categoryId != null) {
-                        SettingsCategoryScreen(
-                            categoryId = categoryId,
+                    val page = SettingsPage.fromLegacyCategoryId(categoryId)
+                    if (page != null) {
+                        SettingsPageScreen(
+                            page = page,
                             navController = navController,
                             playerViewModel = playerViewModel,
                             onBackClick = { navController.popBackStack() }
                         )
+                    } else {
+                        LaunchedEffect(categoryId) {
+                            navController.navigate(SettingsNav.legacyCategoryFallbackRoute(categoryId)) {
+                                popUpTo(Screen.SettingsCategory.route) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     }
                 }
             }
@@ -623,6 +668,13 @@ fun AppNavigation(
                     com.twilighty.lmusic.presentation.ytmusic.dashboard.YouTubeMusicDashboardScreen(
                         onBack = { navController.popBackStack() },
                         playerViewModel = playerViewModel,
+                        onOpenSettings = {
+                            navController.openSettingsPage(
+                                SettingsPage.AUDIO,
+                                SettingsRowIds.STREAM_QUALITY_YTMUSIC
+                            )
+                        },
+                        onNavigate = { route -> navController.navigateSafely(route) },
                     )
                 }
             }
@@ -637,6 +689,13 @@ fun AppNavigation(
                     com.twilighty.lmusic.presentation.jiosaavn.dashboard.JioSaavnDashboardScreen(
                         onBack = { navController.popBackStack() },
                         playerViewModel = playerViewModel,
+                        onOpenSettings = {
+                            navController.openSettingsPage(
+                                SettingsPage.AUDIO,
+                                SettingsRowIds.STREAM_QUALITY_JIOSAAVN
+                            )
+                        },
+                        onNavigate = { route -> navController.navigateSafely(route) },
                     )
                 }
             }
