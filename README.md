@@ -9,7 +9,7 @@ Made by **Abhiram NJ** ([Twilight Abhi](https://github.com/twilighty-abhi)).
 
 ## Install
 
-1. Open the [latest release](https://github.com/twilighty-abhi/LMusic-player/releases/latest)
+1. Open the [latest release](https://github.com/Kunj-Company/LMusic-player/releases/latest)
    on your phone and download `LMusic-<version>.apk`.
 2. Open the file. The first time, Android asks you to allow installs from your browser
    or **My Files** — allow it once.
