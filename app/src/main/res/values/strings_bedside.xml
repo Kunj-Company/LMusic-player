@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bedside clock: the dim screen shown while a sleep timer runs -->
+    <string name="bedside_setting_title">Bedside clock when sleep starts</string>
+    <string name="bedside_setting_summary">A dim clock with the time left. The screen stays on until the timer ends.</string>
+    <string name="bedside_sleep_tip">Keeps playing with the screen off. Use Dim to keep a dark clock on the nightstand until the timer ends.</string>
+
+    <!-- Countdown line. %1$s is what stops: Music, Noise or Lofi -->
+    <string name="bedside_stops_in_minutes">%1$s stops in %2$d min</string>
+    <string name="bedside_stops_in_hours_minutes">%1$s stops in %2$d h %3$d min</string>
+    <string name="bedside_stops_in_hours">%1$s stops in %2$d h</string>
+    <string name="bedside_stops_soon">%1$s stops in less than a minute</string>
+    <string name="bedside_starting">Setting the timer…</string>
+    <string name="bedside_ended">Good night</string>
+    <string name="bedside_sound_music">Music</string>
+    <string name="bedside_sound_noise">Noise</string>
+    <string name="bedside_sound_lofi">Lofi</string>
+    <string name="bedside_sound_radio">Radio</string>
+    <string name="bedside_paused">Paused</string>
+    <string name="bedside_nothing_playing">Nothing playing</string>
+
+    <string name="bedside_battery_hint">Keeps the screen on while the timer runs. Plug in your phone.</string>
+
+    <!-- Controls -->
+    <string name="bedside_play">Play</string>
+    <string name="bedside_pause">Pause</string>
+    <string name="bedside_add_ten">+10</string>
+    <string name="bedside_add_ten_description">Add 10 minutes</string>
+    <string name="bedside_end_now">End</string>
+    <string name="bedside_end_now_description">Stop the sound and end the timer now</string>
+    <string name="bedside_clock_description">Bedside clock. Tap to show the controls</string>
+</resources>

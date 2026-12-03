@@ -7,18 +7,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import coil.size.Size
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.data.preferences.CarouselStyle
+import com.twilighty.lmusic.presentation.components.player.isSystemAnimationOff
 import com.twilighty.lmusic.presentation.components.scoped.PrefetchAlbumNeighbors
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 
 import com.twilighty.lmusic.data.preferences.AlbumArtQuality
@@ -49,7 +52,12 @@ fun AlbumCarouselSection(
     modifier: Modifier = Modifier,
     carouselStyle: String = CarouselStyle.NO_PEEK,
     itemSpacing: Dp = 8.dp,
-    albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM
+    albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM,
+    /**
+     * True while the full player is on screen. Song changes that did not come from a swipe then
+     * blur-dissolve to the new cover; otherwise the carousel jumps to it.
+     */
+    dissolveVisibleProvider: () -> Boolean = { true }
 ) {
     if (queue.isEmpty()) return
 
@@ -97,58 +105,147 @@ fun AlbumCarouselSection(
         targetSize = targetSize,
         anchorIndex = effectiveTargetIndex
     )
-    var ignoreNextSettledSelectionForPage by remember { mutableStateOf<Int?>(null) }
     var programmaticScrollInProgress by remember { mutableStateOf(false) }
     var lastSettledSongId by remember { mutableStateOf(currentSong?.id) }
+
+    // Blur dissolve for song changes that did not come from a swipe (rules in ArtworkDissolve.kt).
+    val context = LocalContext.current
+    val dissolve = remember(carouselState) { ArtworkDissolveState() }
+    // The dissolve runs in this scope, not in the effect below, so a new target that is still
+    // waiting for its cover does not freeze the one on screen.
+    val dissolveScope = rememberCoroutineScope()
+    val latestDissolveVisible by rememberUpdatedState(dissolveVisibleProvider)
+    // [0] = page the carousel was last put on (by a settle or a programmatic jump).
+    val lastSyncedPage = remember(carouselState) { intArrayOf(initialIndex) }
+    // [0] = queue the pager showed when it was last in sync (the covers a dissolve fades out).
+    val shownQueue = remember(carouselState) { arrayOf<List<Song>>(queue) }
+
     LaunchedEffect(effectiveTargetIndex, requestedTargetIndex, queue) {
-        snapshotFlow { carouselState.pagerState.isScrollInProgress }
+        val pagerState = carouselState.pagerState
+        snapshotFlow { pagerState.isScrollInProgress }
             .first { !it }
-        
-        val currentPage = carouselState.pagerState.currentPage
-        if (currentPage != effectiveTargetIndex) {
-            val isShiftOnly = currentSong?.id != null && 
-                              currentSong.id == lastSettledSongId && 
+
+        if (pagerState.currentPage != effectiveTargetIndex) {
+            val isShiftOnly = currentSong?.id != null &&
+                              currentSong.id == lastSettledSongId &&
                               requestedTargetIndex == null
-            
-            if (isShiftOnly) {
-                // Same song moved to a new index: scroll instantly to maintain focus
-                // and avoid showing the wrong item for the duration of an animation.
-                carouselState.pagerState.scrollToPage(effectiveTargetIndex)
-            } else {
-                if (requestedTargetIndex != null) {
-                    ignoreNextSettledSelectionForPage = effectiveTargetIndex
+
+            val sync = decideArtworkPageSync(
+                currentPage = pagerState.currentPage,
+                targetPage = effectiveTargetIndex,
+                // Same song moved to a new index: jump instantly to keep it in focus.
+                sameSongMoved = isShiftOnly,
+                visible = latestDissolveVisible(),
+                reduceMotion = isSystemAnimationOff(context)
+            )
+            if (sync == ArtworkPageSync.DISSOLVE) {
+                val previousQueue = shownQueue[0]
+                val shownPage = pagerState.currentPage
+                // A replaced queue already changed the cover on screen; waiting would only keep
+                // the wrong one up longer.
+                val coverReplacedByQueue = previousQueue !== queue &&
+                    previousQueue.getOrNull(shownPage)?.albumArtUriString !=
+                    queue.getOrNull(shownPage)?.albumArtUriString
+                if (!coverReplacedByQueue) {
+                    // Never dissolve to an empty cover: wait (briefly) until the new one is loaded.
+                    awaitArtworkInMemory(
+                        context = context,
+                        uri = queue.getOrNull(effectiveTargetIndex)?.albumArtUriString,
+                        targetSize = targetSize
+                    )
+                    // The user may have started a swipe during the wait; let it finish first.
+                    snapshotFlow { pagerState.isScrollInProgress }
+                        .first { !it }
                 }
-                programmaticScrollInProgress = true
-                try {
-                    carouselState.animateScrollToItem(effectiveTargetIndex)
-                } finally {
-                    programmaticScrollInProgress = false
+                ensureActive()
+                if (pagerState.currentPage != effectiveTargetIndex) {
+                    dissolve.start(
+                        scope = dissolveScope,
+                        fromQueue = previousQueue,
+                        fromPage = pagerState.currentPage,
+                        toPage = effectiveTargetIndex
+                    )
+                    lastSyncedPage[0] = effectiveTargetIndex
+                    programmaticScrollInProgress = true
+                    try {
+                        // No slide: the pager jumps and the dissolve covers the change.
+                        pagerState.scrollToPage(effectiveTargetIndex)
+                    } finally {
+                        programmaticScrollInProgress = false
+                    }
                 }
+            } else if (sync == ArtworkPageSync.JUMP) {
+                dissolve.cancel()
+                lastSyncedPage[0] = effectiveTargetIndex
+                pagerState.scrollToPage(effectiveTargetIndex)
             }
         }
+        shownQueue[0] = queue
         lastSettledSongId = currentSong?.id
     }
 
     val haptics = com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics.current
+    // Haptic the moment a user swipe snaps onto another cover (the page changes mid-swipe), instead of
+    // after the carousel has stopped. [0] = scroll was started by the user (1/0), [1] = finger is down
+    // (1/0), [2] = page the tick was already given for (-1 = none).
+    val swipeHaptic = remember(carouselState) { intArrayOf(0, 0, -1) }
+    LaunchedEffect(carouselState) {
+        carouselState.pagerState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.DragInteraction.Start -> {
+                    swipeHaptic[0] = 1
+                    swipeHaptic[1] = 1
+                }
+                is androidx.compose.foundation.interaction.DragInteraction.Stop,
+                is androidx.compose.foundation.interaction.DragInteraction.Cancel -> swipeHaptic[1] = 0
+            }
+        }
+    }
+    LaunchedEffect(carouselState) {
+        snapshotFlow { carouselState.pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (swipeHaptic[0] == 1 && swipeHaptic[2] != page) {
+                    swipeHaptic[2] = page
+                    haptics.skip()
+                }
+            }
+    }
     // Carousel -> Player (cuando se detiene el scroll)
     LaunchedEffect(carouselState, currentSongIndex, queue) {
+        // Only a settle that follows a real scroll may pick a song (not this collector starting).
+        var scrollObserved = false
         snapshotFlow { carouselState.pagerState.isScrollInProgress }
             .distinctUntilChanged()
-            .filter { !it }
-            .collect {
-                val settled = carouselState.pagerState.currentPage
-                if (ignoreNextSettledSelectionForPage == settled) {
-                    ignoreNextSettledSelectionForPage = null
+            .collect { scrolling ->
+                if (scrolling) {
+                    scrollObserved = true
                     return@collect
                 }
-                if (settled != currentSongIndex) {
-                    haptics.skip()
+                val settled = carouselState.pagerState.currentPage
+                val alreadyTickedPage = swipeHaptic[2]
+                if (swipeHaptic[1] == 0) {
+                    swipeHaptic[0] = 0
+                    swipeHaptic[2] = -1
+                }
+                val selectsSong = settleSelectsSong(
+                    scrollObserved = scrollObserved,
+                    settledPage = settled,
+                    lastSyncedPage = lastSyncedPage[0],
+                    currentSongPage = currentSongIndex
+                )
+                if (scrollObserved) lastSyncedPage[0] = settled
+                scrollObserved = false
+                if (selectsSong) {
+                    // Normally the tick was given when the page changed; this covers any other path.
+                    if (alreadyTickedPage != settled) haptics.skip()
                     queue.getOrNull(settled)?.let(onSongSelected)
                 }
             }
     }
 
     val corner = 20.dp // Yuyu r20 artwork
+    val artworkShape = remember(corner) { RoundedCornerShape(corner) }
 
     BoxWithConstraints(modifier = modifier) {
         val availableWidth = this.maxWidth
@@ -164,6 +261,11 @@ fun AlbumCarouselSection(
             itemKey = { index -> carouselItemKeys.getOrNull(index) ?: "queue_item_$index" },
             content = { index ->
                 val song = queue[index]
+                // While a dissolve runs, this cover is the incoming layer and the cover it
+                // replaces is drawn above it. Covers that do not change stay as they are.
+                val outgoingSong = dissolve.outgoingSongFor(index)
+                val dissolving = dissolve.transition != null &&
+                    outgoingSong?.albumArtUriString != song.albumArtUriString
                 val isFocusedItem = carouselState.pagerState.currentPage == index
                 val tapModifier = if (onAlbumDoubleTap != null) {
                     // Single tap still opens the album; double tap goes to [onAlbumDoubleTap].
@@ -192,12 +294,25 @@ fun AlbumCarouselSection(
                     OptimizedAlbumArt(
                         uri = song.albumArtUriString,
                         title = song.title,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = if (dissolving) {
+                            Modifier.fillMaxSize().artworkDissolveIncoming(dissolve, artworkShape)
+                        } else {
+                            Modifier.fillMaxSize()
+                        },
                         targetSize = targetSize,
                         placeholderModel = if (song.albumArtUriString?.startsWith("telegram_art") == true) {
                              "${song.albumArtUriString}?quality=thumb"
                         } else null
                     )
+                    if (dissolving && outgoingSong != null) {
+                        ArtworkDissolveOutgoingLayer(
+                            state = dissolve,
+                            song = outgoingSong,
+                            targetSize = targetSize,
+                            shape = artworkShape,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         )

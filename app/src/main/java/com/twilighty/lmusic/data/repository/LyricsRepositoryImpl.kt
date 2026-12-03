@@ -12,6 +12,13 @@ import com.google.gson.Gson
 import com.kyant.taglib.TagLib
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.database.MusicDao
+import com.twilighty.lmusic.data.lyrics.LrcLibLyricsSource
+import com.twilighty.lmusic.data.lyrics.LyricsLookupMemo
+import com.twilighty.lmusic.data.lyrics.LyricsQuery
+import com.twilighty.lmusic.data.lyrics.LyricsSearchOutcome
+import com.twilighty.lmusic.data.lyrics.StreamedSongNormalizer
+import com.twilighty.lmusic.data.lyrics.SyncedLyricsFinder
+import com.twilighty.lmusic.data.lyrics.SyncedLyricsSource
 import com.twilighty.lmusic.data.model.Lyrics
 import com.twilighty.lmusic.data.model.SyncedLine
 import com.twilighty.lmusic.data.model.LyricsSourcePreference
@@ -25,12 +32,14 @@ import com.twilighty.lmusic.utils.LyricsUtils
 import com.twilighty.lmusic.utils.NetworkRetryUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import java.io.File
 import java.io.FileOutputStream
@@ -99,6 +108,15 @@ class LyricsRepositoryImpl @Inject constructor(
     private val youTubeLyrics: (suspend (videoId: String) -> String?)? = null,
     /** JioSaavn's plain lyrics for a song id; used only for streamed JioSaavn songs. */
     private val jioSaavnLyrics: (suspend (songId: String) -> String?)? = null,
+    /**
+     * More places to look for timed lyrics of a streamed song, asked in order after LRCLIB and
+     * only while no timed lyrics have been found.
+     */
+    extraSyncedLyricsSources: List<SyncedLyricsSource> = emptyList(),
+    /** The user's "Find synced lyrics online" setting, for songs in the library. */
+    private val findSyncedLyricsOnline: suspend () -> Boolean = { true },
+    /** False while the device has no network: nothing is asked and nothing is remembered. */
+    private val isNetworkAvailable: () -> Boolean = { true },
 ) : LyricsRepository {
 
 
@@ -114,6 +132,9 @@ class LyricsRepositoryImpl @Inject constructor(
         private const val AMLLDB_NCM_LYRICS_BASE_URL = "https://amlldb.bikonoo.com/lyrics/ncm-lyrics/"
         private const val NETWORK_RETRY_ATTEMPTS = 3
         private const val NETWORK_RETRY_INITIAL_DELAY_MS = 500L
+
+        /** Longest a song with stored plain lyrics waits for a timed replacement before showing them. */
+        private const val SYNCED_UPGRADE_TIMEOUT_MS = 8_000L
 
         private val BRACKETED_QUALIFIER_REGEX = Regex("""[\(\[\{]([^)\]\}]*)[\)\]\}]""")
         private val FEATURE_QUALIFIER_REGEX = Regex("""\b(feat(?:uring)?|ft)\.?\b""", RegexOption.IGNORE_CASE)
@@ -184,6 +205,42 @@ class LyricsRepositoryImpl @Inject constructor(
 
     // Gson for JSON cache
     private val gson = Gson()
+
+    /** Timed-lyrics sources: LRCLIB first, then the streaming service's own for its songs. */
+    private val streamedLyricsFinder = SyncedLyricsFinder(
+        listOf<SyncedLyricsSource>(LrcLibLyricsSource(lrcLibApiService)) + extraSyncedLyricsSources
+    )
+
+    /** Online lookups that found nothing or only plain text, so they are not repeated on every play. */
+    private val lookupMemo = LyricsLookupMemo(
+        directory = { runCatching { File(context.filesDir, "lyrics") }.getOrNull() }
+    )
+
+    /** Online lookups under way, by song id, so one song is never looked up twice at the same time. */
+    private val inFlightLookups = ConcurrentHashMap<String, Deferred<Lyrics?>>()
+
+    /**
+     * Runs an online lookup for a song, or joins the one already running for it. The lookup runs in
+     * the repository's scope, so it finishes and saves its result even when the caller moves on.
+     */
+    private suspend fun sharedOnlineLookup(songId: String, lookup: suspend () -> Lyrics?): Lyrics? {
+        val running = inFlightLookups.computeIfAbsent(songId) {
+            repositoryScope.async {
+                try {
+                    lookup()
+                } finally {
+                    inFlightLookups.remove(songId)
+                }
+            }
+        }
+        return running.await()
+    }
+
+    private suspend fun onlineLookupAllowed(isStreamed: Boolean): Boolean {
+        if (!isNetworkAvailable()) return false
+        // Streamed songs have nowhere else to get lyrics from; the setting is about library songs.
+        return isStreamed || findSyncedLyricsOnline()
+    }
 
     /**
      * Executes multiple remote search strategies in parallel and returns the first non-empty result set.
@@ -329,11 +386,23 @@ class LyricsRepositoryImpl @Inject constructor(
             Log.d(TAG, "===== FORCE REFRESH - BYPASSING IN-MEMORY CACHE =====")
         }
 
+        // Streamed YouTube and JioSaavn songs have no file to read lyrics from; library songs do.
+        val youTubeVideoId = com.twilighty.lmusic.data.ytmusic.YouTubeMusicUris.videoIdFrom(song.contentUriString)
+        val jioSaavnId = com.twilighty.lmusic.data.jiosaavn.JioSaavnUris.songIdFrom(song.contentUriString)
+        val isStreamed = youTubeVideoId != null || jioSaavnId != null
+
         if (!forceRefresh) {
             loadStoredLyrics(song, cacheKey, includeMemoryCache = false)?.let { stored ->
-                lyricsCache.put(cacheKey, stored.first)
-                Log.d(TAG, "===== RETURNING STORED LYRICS WITHOUT REMOTE FETCH =====")
-                return@withContext stored.first
+                // Plain lyrics saved by an earlier lookup: see once in a while whether timed ones exist now.
+                val timed = if (stored.first.synced.isNullOrEmpty() && !isNeteaseTrack) {
+                    upgradeStoredPlainLyrics(song, youTubeVideoId, jioSaavnId)
+                } else {
+                    null
+                }
+                val lyrics = timed ?: stored.first
+                lyricsCache.put(cacheKey, lyrics)
+                Log.d(TAG, "===== RETURNING STORED LYRICS (upgraded to timed: ${timed != null}) =====")
+                return@withContext lyrics
             }
         }
 
@@ -351,23 +420,30 @@ class LyricsRepositoryImpl @Inject constructor(
         }
 
         // Streamed YouTube and JioSaavn songs have no file, so embedded and local lyrics cannot
-        // exist: try the lyrics API (synced) and then the service's own lyrics. Phone songs never go to either.
-        val youTubeVideoId = com.twilighty.lmusic.data.ytmusic.YouTubeMusicUris.videoIdFrom(song.contentUriString)
-        val jioSaavnId = com.twilighty.lmusic.data.jiosaavn.JioSaavnUris.songIdFrom(song.contentUriString)
-        val serviceLyrics: (suspend () -> String?)? = when {
-            youTubeVideoId != null -> { { youTubeLyrics?.invoke(youTubeVideoId) } }
-            jioSaavnId != null -> { { jioSaavnLyrics?.invoke(jioSaavnId) } }
-            else -> null
-        }
-        if (serviceLyrics != null) {
-            val lyrics = runCatching { fetchFromAPI() }.getOrNull()?.takeIf { it.isValid() }
-                ?: runCatching { serviceLyrics() }.getOrNull()
-                    ?.lines()?.map { it.trimEnd() }?.takeIf { lines -> lines.any { it.isNotBlank() } }
-                    ?.let { lines -> Lyrics(plain = lines, areFromRemote = true) }
-            if (lyrics != null) {
-                lyricsCache.put(cacheKey, lyrics)
-                saveLocalLyricsJson(song, lyrics)
+        // exist: ask the timed-lyrics sources and then the service's own lyrics.
+        if (isStreamed) {
+            if (!forceRefresh && lookupMemo.isFresh(song.id)) {
+                Log.d(TAG, "Streamed song had no lyrics on a recent lookup; not asking again yet")
+                return@withContext null
             }
+            if (!onlineLookupAllowed(isStreamed = true)) return@withContext null
+            val serviceLyrics: (suspend () -> String?)? = when {
+                youTubeVideoId != null -> { { youTubeLyrics?.invoke(youTubeVideoId) } }
+                jioSaavnId != null -> { { jioSaavnLyrics?.invoke(jioSaavnId) } }
+                else -> null
+            }
+            val lyrics = sharedOnlineLookup(song.id) {
+                fetchStreamedLyrics(song, youTubeVideoId, jioSaavnId, serviceLyrics)
+            }
+            if (lyrics != null) lyricsCache.put(cacheKey, lyrics)
+            return@withContext lyrics
+        }
+
+        // Library songs (files on the phone and cloud libraries): timed lyrics the file already has
+        // win; otherwise timed lyrics are looked up online and saved. Netease songs keep the path below.
+        if (!isNeteaseTrack) {
+            val lyrics = fetchLibrarySongLyrics(song, sourcePreference, forceRefresh, fetchFromEmbedded, fetchFromLocal)
+            if (lyrics != null) lyricsCache.put(cacheKey, lyrics)
             return@withContext lyrics
         }
 
@@ -421,6 +497,274 @@ class LyricsRepositoryImpl @Inject constructor(
         // No lyrics found from any source
         Log.d(TAG, "No lyrics found from any source for: ${song.displayArtist} - ${song.title}")
         return@withContext null
+    }
+
+    private fun isStreamedSong(song: Song): Boolean =
+        com.twilighty.lmusic.data.ytmusic.YouTubeMusicUris.videoIdFrom(song.contentUriString) != null ||
+            com.twilighty.lmusic.data.jiosaavn.JioSaavnUris.songIdFrom(song.contentUriString) != null
+
+    /** Asks every timed-lyrics source that handles the song, one after another. */
+    private suspend fun findOnlineLyrics(
+        song: Song,
+        youTubeVideoId: String?,
+        jioSaavnId: String?
+    ): LyricsSearchOutcome {
+        val delayNeeded = calculateApiDelay("lrclib", System.currentTimeMillis())
+        if (delayNeeded > 0) delay(delayNeeded)
+        updateLastApiCall("lrclib", System.currentTimeMillis())
+
+        return streamedLyricsFinder.find(
+            LyricsQuery(
+                title = song.title,
+                artist = song.displayArtist,
+                durationMs = song.duration,
+                youTubeVideoId = youTubeVideoId,
+                jioSaavnId = jioSaavnId,
+                // Only a library song's album comes from real tags.
+                album = song.album.takeIf { youTubeVideoId == null && jioSaavnId == null }
+            )
+        ) { source, error ->
+            Log.d(TAG, "Lyrics source $source failed: ${error.message}")
+        }
+    }
+
+    /**
+     * Lyrics for a streamed song that has none stored: timed ones from the first source that has
+     * them, else plain ones, else the streaming service's own text. The result is saved; "nothing
+     * found" and "only plain text" are remembered so the next plays stay offline.
+     */
+    private suspend fun fetchStreamedLyrics(
+        song: Song,
+        youTubeVideoId: String?,
+        jioSaavnId: String?,
+        serviceLyrics: (suspend () -> String?)?
+    ): Lyrics? {
+        val outcome = findOnlineLyrics(song, youTubeVideoId, jioSaavnId)
+        val found = outcome.result
+        var rawLyrics = found?.syncedLrc ?: found?.plain
+        var lyrics = rawLyrics
+            ?.let { LyricsUtils.parseLyrics(it).copy(areFromRemote = true) }
+            ?.takeIf { it.isValid() }
+        var persistToDatabase = lyrics != null &&
+            (!lyrics.synced.isNullOrEmpty() || found?.source == LrcLibLyricsSource.NAME)
+
+        // The service's own lyrics page, unless one of the sources above already read it.
+        val serviceSources = outcome.asked.filter { it != LrcLibLyricsSource.NAME }
+        val serviceAlreadyAnswered = serviceSources.isNotEmpty() && serviceSources.none { it in outcome.failed }
+        var serviceFailed = false
+        if (lyrics == null && serviceLyrics != null && !serviceAlreadyAnswered) {
+            val text = try {
+                serviceLyrics()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                serviceFailed = true
+                null
+            }
+            val lines = text?.lines()?.map { it.trimEnd() }?.takeIf { all -> all.any { it.isNotBlank() } }
+            if (lines != null) {
+                lyrics = Lyrics(plain = lines, areFromRemote = true)
+                rawLyrics = lines.joinToString("\n")
+                persistToDatabase = false
+            }
+        }
+
+        val everySourceAnswered = outcome.failed.isEmpty() && !serviceFailed
+        if (lyrics == null || rawLyrics == null) {
+            if (everySourceAnswered) lookupMemo.record(song.id, LyricsLookupMemo.Outcome.NONE)
+            return null
+        }
+
+        val isSynced = !lyrics.synced.isNullOrEmpty()
+        Log.d(TAG, "Streamed lyrics found - source: ${found?.source ?: "service"}, synced: $isSynced")
+        if (persistToDatabase) saveRemoteLyricsToDatabase(song, rawLyrics, isSynced)
+        saveLocalLyricsJson(song, lyrics)
+        when {
+            isSynced -> lookupMemo.clear(song.id)
+            everySourceAnswered -> lookupMemo.record(song.id, LyricsLookupMemo.Outcome.PLAIN)
+        }
+        return lyrics
+    }
+
+    /**
+     * Lyrics for a library song with none stored. Timed lyrics in the file (embedded tags or a .lrc
+     * next to it) are used without going online, unless the user chose "Online first". Otherwise
+     * timed lyrics are looked up online and saved; the file's plain lyrics are the fallback.
+     */
+    private suspend fun fetchLibrarySongLyrics(
+        song: Song,
+        sourcePreference: LyricsSourcePreference,
+        forceRefresh: Boolean,
+        fetchFromEmbedded: suspend () -> Lyrics?,
+        fetchFromLocal: suspend () -> Lyrics?
+    ): Lyrics? {
+        val fileSources = if (sourcePreference == LyricsSourcePreference.LOCAL_FIRST) {
+            listOf(fetchFromLocal, fetchFromEmbedded)
+        } else {
+            listOf(fetchFromEmbedded, fetchFromLocal)
+        }
+        var fileLyricsRead = false
+        var fileLyrics: Lyrics? = null
+        suspend fun fromFile(): Lyrics? {
+            if (!fileLyricsRead) {
+                for (source in fileSources) {
+                    val lyrics = try {
+                        source()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Error reading lyrics from the file: ${e.message}")
+                        null
+                    }
+                    if (lyrics != null && lyrics.isValid()) {
+                        fileLyrics = lyrics
+                        break
+                    }
+                }
+                fileLyricsRead = true
+            }
+            return fileLyrics
+        }
+
+        val onlineFirst = sourcePreference == LyricsSourcePreference.API_FIRST
+        val known = if (onlineFirst) null else fromFile()
+        if (known != null && !known.synced.isNullOrEmpty()) return known
+
+        val mayAsk = (forceRefresh || !lookupMemo.isFresh(song.id)) && onlineLookupAllowed(isStreamed = false)
+        val online = when {
+            !mayAsk -> null
+            // Lyrics to show already exist: do not keep the listener waiting long for better ones.
+            known != null -> withTimeoutOrNull(SYNCED_UPGRADE_TIMEOUT_MS) {
+                sharedOnlineLookup(song.id) { lookUpLibrarySongOnline(song) { fromFile() } }
+            }
+            else -> sharedOnlineLookup(song.id) { lookUpLibrarySongOnline(song) { fromFile() } }
+        }
+        if (online != null && !online.synced.isNullOrEmpty()) return online
+        return fromFile() ?: online
+    }
+
+    /**
+     * One online lookup for a library song. Timed lyrics are always saved. Plain ones are saved
+     * (and returned) only when the file has no lyrics of its own.
+     */
+    private suspend fun lookUpLibrarySongOnline(song: Song, fileLyrics: suspend () -> Lyrics?): Lyrics? {
+        val outcome = findOnlineLyrics(song, youTubeVideoId = null, jioSaavnId = null)
+        val found = outcome.result
+
+        val timedRaw = found?.syncedLrc
+        val timed = timedRaw
+            ?.let { LyricsUtils.parseLyrics(it).copy(areFromRemote = true) }
+            ?.takeIf { !it.synced.isNullOrEmpty() }
+        if (timed != null) {
+            Log.d(TAG, "Timed lyrics found online for library song ${song.id} (${found.source})")
+            saveRemoteLyricsToDatabase(song, timedRaw, isSynced = true)
+            saveLocalLyricsJson(song, timed)
+            lookupMemo.clear(song.id)
+            return timed
+        }
+
+        val plainRaw = found?.plain
+        val plain = plainRaw
+            ?.let { LyricsUtils.parseLyrics(it).copy(areFromRemote = true) }
+            ?.takeIf { it.isValid() }
+        val fileHasLyrics = fileLyrics() != null
+        val everySourceAnswered = outcome.failed.isEmpty()
+        if (plain != null && !fileHasLyrics) {
+            saveRemoteLyricsToDatabase(song, plainRaw, isSynced = false)
+            saveLocalLyricsJson(song, plain)
+            if (everySourceAnswered) lookupMemo.record(song.id, LyricsLookupMemo.Outcome.PLAIN)
+            return plain
+        }
+        if (everySourceAnswered) {
+            val outcomeToRemember =
+                if (plain != null || fileHasLyrics) LyricsLookupMemo.Outcome.PLAIN else LyricsLookupMemo.Outcome.NONE
+            lookupMemo.record(song.id, outcomeToRemember)
+        }
+        return null
+    }
+
+    /**
+     * A song whose stored lyrics are plain text: looks for timed ones, at most once per
+     * [LyricsLookupMemo.PLAIN_TTL_MS]. Returns them when found and saved, else null (keep the stored ones).
+     */
+    private suspend fun upgradeStoredPlainLyrics(
+        song: Song,
+        youTubeVideoId: String?,
+        jioSaavnId: String?
+    ): Lyrics? {
+        if (lookupMemo.isFresh(song.id)) return null
+        if (!storedPlainLyricsAreReplaceable(song)) return null
+        if (!onlineLookupAllowed(isStreamed = youTubeVideoId != null || jioSaavnId != null)) return null
+
+        return withTimeoutOrNull(SYNCED_UPGRADE_TIMEOUT_MS) {
+            sharedOnlineLookup(song.id) { lookUpTimedReplacement(song, youTubeVideoId, jioSaavnId) }
+        }
+    }
+
+    private suspend fun lookUpTimedReplacement(
+        song: Song,
+        youTubeVideoId: String?,
+        jioSaavnId: String?
+    ): Lyrics? {
+        val outcome = findOnlineLyrics(song, youTubeVideoId, jioSaavnId)
+        val rawLyrics = outcome.result?.syncedLrc
+        val lyrics = rawLyrics
+            ?.let { LyricsUtils.parseLyrics(it).copy(areFromRemote = true) }
+            ?.takeIf { !it.synced.isNullOrEmpty() }
+        if (lyrics == null) {
+            if (outcome.failed.isEmpty()) lookupMemo.record(song.id, LyricsLookupMemo.Outcome.PLAIN)
+            return null
+        }
+
+        Log.d(TAG, "Replacing stored plain lyrics with timed ones from ${outcome.result.source}")
+        saveRemoteLyricsToDatabase(song, rawLyrics, isSynced = true)
+        saveLocalLyricsJson(song, lyrics)
+        lookupMemo.clear(song.id)
+        return lyrics
+    }
+
+    /**
+     * Only lyrics a lookup saved may be replaced. Lyrics the user typed, imported or that came with
+     * the song row are left alone.
+     */
+    private suspend fun storedPlainLyricsAreReplaceable(song: Song): Boolean {
+        val entity = song.id.toLongOrNull()?.let { lyricsDao.getLyrics(it) }
+        return when {
+            entity != null && entity.content.isNotBlank() -> entity.source == "remote" && !entity.isSynced
+            !song.lyrics.isNullOrBlank() -> false
+            else -> true // from the JSON cache, which only lookups write
+        }
+    }
+
+    private suspend fun saveRemoteLyricsToDatabase(song: Song, rawLyrics: String, isSynced: Boolean) {
+        val songId = song.id.toLongOrNull() ?: return
+        try {
+            lyricsDao.insert(
+                com.twilighty.lmusic.data.database.LyricsEntity(
+                    songId = songId,
+                    content = rawLyrics,
+                    isSynced = isSynced,
+                    source = "remote"
+                )
+            )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not save lyrics for song ${song.id}: ${e.message}")
+        }
+    }
+
+    /**
+     * Streamed songs carry upload noise in their names ("(Official Video)", "Artist - Topic"), so a
+     * manual search asks and matches with the cleaned title and artist.
+     */
+    private fun songForRemoteMatching(song: Song): Song {
+        if (!isStreamedSong(song)) return song
+        val best = StreamedSongNormalizer.normalize(song.title, song.displayArtist).candidates.firstOrNull()
+            ?: return song
+        val artist = best.artist.ifBlank { song.displayArtist }
+        if (best.title == song.title && artist == song.displayArtist) return song
+        return song.copy(title = best.title, artist = artist, artists = emptyList())
     }
 
     override suspend fun getStoredLyrics(song: Song): Pair<Lyrics, String>? = withContext(Dispatchers.IO) {
@@ -1310,6 +1654,8 @@ class LyricsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun searchRemote(song: Song): Result<Pair<String, List<LyricsSearchResult>>> = withContext(Dispatchers.IO) {
+        @Suppress("NAME_SHADOWING")
+        val song = songForRemoteMatching(song)
         try {
             LogUtils.d(this@LyricsRepositoryImpl, "Searching remote for lyrics for: ${song.title} by ${song.displayArtist}")
 
@@ -1465,6 +1811,7 @@ class LyricsRepositoryImpl @Inject constructor(
         LogUtils.d(this, "Resetting lyrics for songId: $songId")
         val cacheKey = generateCacheKey(songId.toString())
         lyricsCache.remove(cacheKey)
+        lookupMemo.clear(songId.toString())
         try {
             lyricsDao.deleteLyrics(songId)
         } catch (e: Exception) {
@@ -1483,6 +1830,7 @@ class LyricsRepositoryImpl @Inject constructor(
     override suspend fun resetAllLyrics(): Unit = withContext(Dispatchers.IO) {
         LogUtils.d(this, "Resetting all lyrics")
         lyricsCache.evictAll()
+        lookupMemo.clearMemory()
         lyricsDao.deleteAll()
         
         // Also clear JSON cache directory

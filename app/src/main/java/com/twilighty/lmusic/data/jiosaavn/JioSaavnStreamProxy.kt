@@ -36,8 +36,25 @@ class JioSaavnStreamProxy @Inject constructor(
 
     override fun formatIdForUrl(id: String): String = id
 
+    /** Why a song's stream could not be found, e.g. it is DRM-only, for the player's error message. */
+    private val failureReasons = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override suspend fun resolveStreamUrl(id: String): String? =
-        runCatching { repository.resolveStream(id).url }.getOrNull()
+        runCatching { repository.resolveStream(id).url }
+            .onSuccess { failureReasons.remove(id) }
+            .onFailure { error ->
+                // The finder's IllegalStateExceptions carry user-facing reasons; network errors do not.
+                if (error is IllegalStateException) {
+                    error.message?.let { failureReasons[id] = it }
+                }
+            }
+            .getOrNull()
+
+    override fun cacheVariant(): String = repository.streamQuality.value.name
+
+    /** The reason the last lookup for this playback URI failed, if JioSaavn gave one. */
+    fun lastFailureReason(uri: Uri): String? =
+        JioSaavnUris.songIdFromPlaybackUri(uri)?.let { failureReasons[it] }
 
     override fun extractIdFromUri(uri: Uri): String? =
         JioSaavnUris.songIdFrom(uri.toString())

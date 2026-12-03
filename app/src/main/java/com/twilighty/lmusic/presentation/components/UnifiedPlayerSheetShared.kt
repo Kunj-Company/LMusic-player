@@ -163,7 +163,7 @@ internal fun MiniPlayerContentInternal(
         ) {
             Icon(
                 imageVector = Icons.Rounded.SkipPrevious,
-                contentDescription = "Anterior",
+                contentDescription = androidx.compose.ui.res.stringResource(com.twilighty.lmusic.R.string.cd_previous_track),
                 tint = LocalMaterialTheme.current.primary,
                 modifier = Modifier.size(22.dp)
             )
@@ -188,7 +188,7 @@ internal fun MiniPlayerContentInternal(
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                contentDescription = androidx.compose.ui.res.stringResource(if (isPlaying) com.twilighty.lmusic.R.string.cd_pause else com.twilighty.lmusic.R.string.cd_play),
                 tint = LocalMaterialTheme.current.onPrimary,
                 modifier = Modifier.size(22.dp)
             )
@@ -213,7 +213,7 @@ internal fun MiniPlayerContentInternal(
         ) {
             Icon(
                 imageVector = Icons.Rounded.SkipNext,
-                contentDescription = "Siguiente",
+                contentDescription = androidx.compose.ui.res.stringResource(com.twilighty.lmusic.R.string.cd_next_track),
                 tint = LocalMaterialTheme.current.primary,
                 modifier = Modifier.size(22.dp)
             )

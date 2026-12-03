@@ -309,6 +309,7 @@ private fun LayerToggle(title: String, checked: Boolean, onChange: (Boolean) -> 
 @Composable
 private fun SleepTimerCard(state: LofiState, vm: LofiViewModel) {
     val active = state.source != null
+    val context = androidx.compose.ui.platform.LocalContext.current
     var remainingMin by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(state.sleepTimerEndsAt) {
         val end = state.sleepTimerEndsAt
@@ -336,7 +337,13 @@ private fun SleepTimerCard(state: LofiState, vm: LofiViewModel) {
                 YuyuChip(
                     text = "$m min",
                     selected = false,
-                    onClick = { if (active) vm.setSleepTimer(m) },
+                    onClick = {
+                        if (active) {
+                            vm.setSleepTimer(m)
+                            // Opens the bedside clock when that is on in Sleep (and only from here, in front).
+                            com.twilighty.lmusic.presentation.screensaver.BedsideClock.openIfEnabled(context)
+                        }
+                    },
                     icon = if (m == 30) rememberVectorPainter(Icons.Rounded.Bedtime) else null
                 )
             }

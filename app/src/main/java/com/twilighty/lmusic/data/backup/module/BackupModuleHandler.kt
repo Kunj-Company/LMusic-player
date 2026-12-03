@@ -19,4 +19,7 @@ interface BackupModuleHandler {
 
     /** Rollback to a previous snapshot (for transactional restore). */
     suspend fun rollback(snapshot: String)
+
+    /** Called once after a restore run that selected this section ends, whether it succeeded or not. */
+    suspend fun onRestoreFinished() {}
 }

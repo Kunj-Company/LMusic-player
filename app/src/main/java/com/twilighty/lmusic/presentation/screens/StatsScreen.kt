@@ -402,13 +402,17 @@ fun StatsScreen(
                             }
                         } else null,
                         modifier = Modifier.height(76.dp),
+                        onSettingsClick = {
+                            navController.navigate(com.twilighty.lmusic.presentation.navigation.Screen.Settings.route) {
+                                launchSingleTop = true
+                            }
+                        },
                         actions = {
                             com.twilighty.lmusic.presentation.yuyu.YuyuIconButton(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = stringResource(R.string.presentation_batch_g_stats_cd_refresh),
                                 onClick = statsViewModel::requestStatsRefresh,
-                                enabled = !uiState.isLoading && !uiState.isRefreshing && !isPullRefreshAnimating,
-                                style = com.twilighty.lmusic.presentation.yuyu.YuyuIconButtonStyle.Tonal
+                                enabled = !uiState.isLoading && !uiState.isRefreshing && !isPullRefreshAnimating
                             )
                         }
                     )

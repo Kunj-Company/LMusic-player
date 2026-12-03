@@ -57,6 +57,8 @@ data class SleepSettings(
     val minutes: Int = 30,
     /** The volume lowers slowly over this many final minutes. */
     val fadeMinutes: Int = 10,
+    /** Open the dim bedside clock when a sleep timer starts (Sleep, the player's timer sheet, lofi). */
+    val bedsideClock: Boolean = true,
 )
 
 /** A running sleep session. */
@@ -119,6 +121,7 @@ class SleepController @Inject constructor(
                 source = source,
                 minutes = prefs[MINUTES] ?: 30,
                 fadeMinutes = prefs[FADE] ?: 10,
+                bedsideClock = prefs[BEDSIDE_CLOCK] ?: true,
             )
             // First visit: noise starts from the Sleep preset.
             if (prefs[NOISE_INIT] != true) {
@@ -139,12 +142,25 @@ class SleepController @Inject constructor(
                     it[SOURCE] = n.source.name
                     it[MINUTES] = n.minutes
                     it[FADE] = n.fadeMinutes
+                    it[BEDSIDE_CLOCK] = n.bedsideClock
                 }
             }
         }
     }
 
     fun dismissNotice() { _notice.value = null }
+
+    /** "Bedside clock when sleep starts", read from the store so it is right before [ensureLoaded] ran. */
+    suspend fun bedsideClockEnabled(): Boolean =
+        runCatching { store.data.first()[BEDSIDE_CLOCK] }.getOrNull() ?: true
+
+    /** Whether the bedside clock already showed its "plug in your phone" line once. */
+    suspend fun bedsideBatteryHintShown(): Boolean =
+        runCatching { store.data.first()[BEDSIDE_BATTERY_HINT_SHOWN] }.getOrNull() ?: false
+
+    fun markBedsideBatteryHintShown() {
+        scope.launch { runCatching { store.edit { it[BEDSIDE_BATTERY_HINT_SHOWN] = true } } }
+    }
 
     /** Starts the chosen sound with the timer. [songPlayer] plays a list through the main player. */
     fun start(songPlayer: ((List<Song>) -> Unit)?) {
@@ -337,6 +353,8 @@ class SleepController @Inject constructor(
         val MINUTES = intPreferencesKey("minutes")
         val FADE = intPreferencesKey("fade_minutes")
         val NOISE_INIT = booleanPreferencesKey("noise_init")
+        val BEDSIDE_CLOCK = booleanPreferencesKey("bedside_clock")
+        val BEDSIDE_BATTERY_HINT_SHOWN = booleanPreferencesKey("bedside_battery_hint_shown")
         val CALM_GENRES = listOf(
             "ambient", "classical", "piano", "new age", "lofi", "lo-fi", "chill", "acoustic", "sleep",
             "meditation", "instrumental", "soundtrack", "score", "downtempo", "folk",

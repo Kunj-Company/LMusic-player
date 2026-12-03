@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -163,15 +164,21 @@ fun AboutScreen(
 private fun AboutHero(versionName: String, onVersionLongPress: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     YuyuTile(background = Yuyu.accentSoft, modifier = Modifier.fillMaxWidth()) {
+        // The app icon in full colour. Launcher layers are 108dp canvases showing their middle 72dp,
+        // so each layer is drawn 1.5x the tile and cropped by the clip.
         Box(
-            Modifier.size(64.dp).clip(YuyuShapes.xl).background(Yuyu.accent),
+            Modifier.size(64.dp).clip(YuyuShapes.xl),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(R.drawable.lmusic_base_monochrome),
+            Image(
+                painter = painterResource(R.drawable.lmusic_icon_background),
                 contentDescription = null,
-                tint = Yuyu.onAccent,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.requiredSize(96.dp)
+            )
+            Image(
+                painter = painterResource(R.drawable.lmusic_icon_foreground),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(96.dp)
             )
         }
         Spacer(Modifier.height(16.dp))

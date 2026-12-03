@@ -89,6 +89,15 @@ object LibrarySourceFilter {
         }
     }
 
+    /**
+     * Source chips the Search screen offers for library results. Search keeps its own choice and
+     * never changes the Library filter. With "hide local media" only cloud songs exist, so there
+     * is nothing to choose.
+     */
+    fun searchOptions(hideLocalMedia: Boolean): List<StorageFilter> =
+        if (hideLocalMedia) emptyList()
+        else listOf(StorageFilter.ALL, StorageFilter.OFFLINE, StorageFilter.ONLINE, StorageFilter.DOWNLOADED)
+
     /** Next value when the Library/Search chip cycles. Matches PlayerViewModel.toggleStorageFilter. */
     fun next(filter: StorageFilter): StorageFilter = when (filter) {
         StorageFilter.ALL -> StorageFilter.ONLINE

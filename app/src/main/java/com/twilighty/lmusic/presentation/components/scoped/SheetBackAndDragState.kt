@@ -11,6 +11,8 @@ import com.twilighty.lmusic.presentation.viewmodel.PlayerSheetState
 internal data class SheetBackAndDragState(
     val isDragging: Boolean,
     val isDraggingPlayerArea: Boolean,
+    /** Reads the flag where it is used, so the full player does not recompose when a drag starts or ends. */
+    val isDraggingPlayerAreaProvider: () -> Boolean,
     val predictiveBackEnabled: Boolean,
     val onDraggingChange: (Boolean) -> Unit,
     val onDraggingPlayerAreaChange: (Boolean) -> Unit
@@ -35,6 +37,7 @@ internal fun rememberSheetBackAndDragState(
         }
     }
 
+    val isDraggingPlayerAreaProvider = remember { { isDraggingPlayerArea } }
     val onDraggingChange = remember {
         { dragging: Boolean ->
             isDragging = dragging
@@ -49,6 +52,7 @@ internal fun rememberSheetBackAndDragState(
     return SheetBackAndDragState(
         isDragging = isDragging,
         isDraggingPlayerArea = isDraggingPlayerArea,
+        isDraggingPlayerAreaProvider = isDraggingPlayerAreaProvider,
         predictiveBackEnabled = predictiveBackEnabled,
         onDraggingChange = onDraggingChange,
         onDraggingPlayerAreaChange = onDraggingPlayerAreaChange

@@ -364,6 +364,7 @@ fun YuyuTopBar(
     kicker: String? = null,
     titleStyle: TextStyle = YuyuType.h1,
     navigationIcon: (@Composable () -> Unit)? = null,
+    onSettingsClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -380,7 +381,23 @@ fun YuyuTopBar(
             Text(title, style = titleStyle, color = Yuyu.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
+        if (onSettingsClick != null) YuyuSettingsButton(onClick = onSettingsClick)
     }
+}
+
+/**
+ * The one Settings entry every top-level page uses: a tonal gear, always the last
+ * (rightmost) action in the page's top bar.
+ */
+@Composable
+fun YuyuSettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    YuyuIconButton(
+        painter = androidx.compose.ui.res.painterResource(com.twilighty.lmusic.R.drawable.rounded_settings_24),
+        contentDescription = "Settings",
+        onClick = onClick,
+        modifier = modifier,
+        style = YuyuIconButtonStyle.Tonal
+    )
 }
 
 @Composable

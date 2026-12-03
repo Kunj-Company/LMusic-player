@@ -19,7 +19,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.twilighty.lmusic.data.model.LibrarySourceFilter
+import com.twilighty.lmusic.data.model.StorageFilter
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicLong
@@ -39,15 +47,22 @@ import kotlinx.coroutines.FlowPreview
 @Singleton
 class SearchStateHolder @Inject constructor(
     private val musicRepository: MusicRepository,
-    private val libraryStateHolder: LibraryStateHolder,
 ) {
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 300L
+        const val HISTORY_LIMIT = 15
     }
 
     private data class SearchRequest(
         val query: String,
         val requestId: Long,
+    )
+
+    /** Album/artist ids that pass [filter]; null sets mean "not loaded yet" (no filtering). */
+    private data class AllowedIds(
+        val filter: StorageFilter,
+        val albumIds: Set<Long>?,
+        val artistIds: Set<Long>?,
     )
 
     // Search State
@@ -59,6 +74,19 @@ class SearchStateHolder @Inject constructor(
 
     private val _searchHistory = MutableStateFlow<ImmutableList<SearchHistoryItem>>(persistentListOf())
     val searchHistory = _searchHistory.asStateFlow()
+
+    /** True from a non-blank query until its first results arrive, so the UI never flashes "No results". */
+    private val _isSearching = MutableStateFlow(false)
+    val isSearching = _isSearching.asStateFlow()
+
+    /**
+     * Search's own Phone / Cloud / Downloaded filter. It is separate from the Library's source filter,
+     * so changing it on the Search screen never changes what Library shows.
+     */
+    private val _localSourceFilter = MutableStateFlow(StorageFilter.ALL)
+    val localSourceFilter = _localSourceFilter.asStateFlow()
+
+    private var allowedIds: StateFlow<AllowedIds> = MutableStateFlow(AllowedIds(StorageFilter.ALL, null, null))
 
     private val searchRequests = MutableSharedFlow<SearchRequest>(
         extraBufferCapacity = 1,
@@ -72,9 +100,26 @@ class SearchStateHolder @Inject constructor(
     /**
      * Initialize with ViewModel scope.
      */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun initialize(scope: CoroutineScope) {
         this.scope = scope
+        allowedIds = _localSourceFilter
+            .flatMapLatest { filter ->
+                if (filter == StorageFilter.ALL) {
+                    flowOf(AllowedIds(filter, null, null))
+                } else {
+                    combine(
+                        musicRepository.getAlbums(filter).map { albums -> albums.mapTo(HashSet()) { it.id } },
+                        musicRepository.getArtists(filter).map { artists -> artists.mapTo(HashSet()) { it.id } }
+                    ) { albumIds, artistIds -> AllowedIds(filter, albumIds, artistIds) }
+                }
+            }
+            .stateIn(scope, SharingStarted.Eagerly, AllowedIds(StorageFilter.ALL, null, null))
         observeSearchRequests()
+    }
+
+    fun setLocalSourceFilter(filter: StorageFilter) {
+        _localSourceFilter.value = filter
     }
 
     @OptIn(FlowPreview::class)
@@ -90,36 +135,28 @@ class SearchStateHolder @Inject constructor(
                         if (_searchResults.value.isNotEmpty()) {
                             _searchResults.value = persistentListOf()
                         }
+                        _isSearching.value = false
                         return@collectLatest
                     }
 
                     try {
                         val currentFilter = _selectedSearchFilter.value
-                        // Search follows the Library source filter (phone / cloud / all). The
-                        // album/artist id sets follow the filter live: a set built for another
-                        // filter (still recomputing after a chip change) is ignored until it catches up.
-                        val albumIdsFlow = combine(
-                            libraryStateHolder.albums,
-                            libraryStateHolder.albumsStorageFilter
-                        ) { albums, builtFor -> builtFor to albums.mapTo(HashSet()) { it.id } as Set<Long> }
-                        val artistIdsFlow = combine(
-                            libraryStateHolder.artists,
-                            libraryStateHolder.artistsStorageFilter
-                        ) { artists, builtFor -> builtFor to artists.mapTo(HashSet()) { it.id } as Set<Long> }
+                        // Search has its own source filter (see [localSourceFilter]). Album/artist id
+                        // sets built for another filter are ignored until they catch up.
                         combine(
                             musicRepository.searchAll(normalizedQuery, currentFilter),
-                            libraryStateHolder.effectiveStorageFilterFlow.distinctUntilChanged(),
-                            albumIdsFlow,
-                            artistIdsFlow
-                        ) { rawResults, sourceFilter, albumIds, artistIds ->
-                            com.twilighty.lmusic.data.model.LibrarySourceFilter.filterSearchResults(
+                            _localSourceFilter,
+                            allowedIds
+                        ) { rawResults, sourceFilter, ids ->
+                            val current = ids.takeIf { it.filter == sourceFilter }
+                            LibrarySourceFilter.filterSearchResults(
                                 filter = sourceFilter,
                                 results = rawResults,
-                                allowedAlbumIds = albumIds.second.takeIf { albumIds.first == sourceFilter },
-                                allowedArtistIds = artistIds.second.takeIf { artistIds.first == sourceFilter }
+                                allowedAlbumIds = current?.albumIds,
+                                allowedArtistIds = current?.artistIds
                             )
                         }.collect { resultsList ->
-                            // Sort: prioritize Song/Album matches over Artist/Playlist matches
+                            // Grouped by kind; the screen picks the top result and section order.
                             val sortedResults = resultsList.sortedWith(
                                 compareBy { result ->
                                     when (result) {
@@ -139,6 +176,7 @@ class SearchStateHolder @Inject constructor(
                             if (_searchResults.value != immutableResults) {
                                 _searchResults.value = immutableResults
                             }
+                            _isSearching.value = false
                         }
                     } catch (_: CancellationException) {
                         // Superseded by a newer query; ignore.
@@ -146,6 +184,7 @@ class SearchStateHolder @Inject constructor(
                         if (request.requestId == latestSearchRequestId.get()) {
                             Timber.e(e, "Error performing search for query: $normalizedQuery")
                             _searchResults.value = persistentListOf()
+                            _isSearching.value = false
                         }
                     }
                 }
@@ -156,7 +195,7 @@ class SearchStateHolder @Inject constructor(
         _selectedSearchFilter.value = filterType
     }
 
-    fun loadSearchHistory(limit: Int = 15) {
+    fun loadSearchHistory(limit: Int = HISTORY_LIMIT) {
         scope?.launch {
             try {
                 val history = withContext(Dispatchers.IO) {
@@ -193,6 +232,9 @@ class SearchStateHolder @Inject constructor(
             if (_searchResults.value.isNotEmpty()) {
                 _searchResults.value = persistentListOf()
             }
+            _isSearching.value = false
+        } else {
+            _isSearching.value = true
         }
 
         searchRequests.tryEmit(SearchRequest(normalizedQuery, requestId))

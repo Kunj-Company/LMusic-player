@@ -20,6 +20,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.twilighty.lmusic.data.preferences.UserPreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicReferenceArray
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -103,7 +104,8 @@ enum class HapticEvent {
  * - [chime]: very soft, for timers (focus timer, sleep timer end).
  * - [seekTick], [seekEdge], [scrubStart], [scrubEnd], [volumeStep]: sliders.
  *
- * All calls are cheap, thread-safe and rate limited; they never throw.
+ * All calls are cheap, thread-safe, synchronous and rate limited; they never throw. Call them at the moment of
+ * the touch or commit, *before* starting the action or its animation, so the feedback is not late.
  */
 interface LMusicHaptics {
     fun perform(event: HapticEvent)
@@ -203,9 +205,14 @@ class HapticsPreferences @Inject constructor(
 /**
  * Central haptics engine.
  *
+ * Every call is synchronous on the calling thread: the level and settings are read from in-memory
+ * `StateFlow.value`s, the rate limiter only drops (never postpones), and the `VibrationEffect` for each
+ * event and level is built once and reused, so [perform] is a table lookup plus `Vibrator.vibrate`.
+ *
  * Order of preference for every event:
- * 1. `VibrationEffect.Composition` primitives, chosen per level. Primitives the device does not support are
- *    dropped (their delay is kept) so a partly supported pattern still plays,
+ * 1. `VibrationEffect.Composition` primitives, chosen per level ([HapticPatterns]). Every pattern starts with
+ *    a crisp primitive and no delay. Primitives the device does not support are dropped (their delay is kept
+ *    between the remaining ones) so a partly supported pattern still plays,
  * 2. a predefined effect (`EFFECT_TICK/CLICK/HEAVY_CLICK/DOUBLE_CLICK`; Strong uses HEAVY_CLICK for big events),
  * 3. `View.performHapticFeedback` with a matching constant on the attached root view.
  *
@@ -228,6 +235,7 @@ class LMusicHapticsEngine @Inject constructor(
     private val touchAttributes: VibrationAttributes =
         VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
 
+    @Volatile
     private var viewRef: WeakReference<View>? = null
 
     /** Effective level: the legacy master switch (hapticsEnabled) wins when it is off. */
@@ -240,12 +248,58 @@ class LMusicHapticsEngine @Inject constructor(
     val seekTicksEnabled: StateFlow<Boolean> = preferences.seekTicks
         .stateIn(scope, SharingStarted.Eagerly, true)
 
-    private val lastEventTime = LongArray(HapticEvent.entries.size)
-    private var lastLightTickTime = 0L
-    private val primitiveSupport = HashMap<Int, Boolean>()
+    private val rateLimiter = HapticRateLimiter { SystemClock.uptimeMillis() }
+
+    private val eventCount = HapticEvent.entries.size
+
+    /**
+     * One slot per (level, event): the ready-to-play [VibrationEffect], or [NO_EFFECT] when the vibrator can
+     * play neither primitives nor a predefined effect for it. Filled off the main thread at start-up; a slot
+     * that is still empty is built on first use.
+     */
+    private val effects = AtomicReferenceArray<Any?>(HapticsLevel.entries.size * eventCount)
+
+    /** Which composition primitives the vibrator supports. Asked once, in one call. */
+    private val primitiveSupport: Map<Int, Boolean> by lazy {
+        val vib = vibrator ?: return@lazy emptyMap()
+        val ids = HapticEvent.entries
+            .flatMap { event -> HapticPatterns.base(event) + HapticPatterns.strong(event).orEmpty() }
+            .map { it.id }
+            .distinct()
+            .toIntArray()
+        runCatching {
+            val supported = vib.arePrimitivesSupported(*ids)
+            ids.indices.associate { ids[it] to supported[it] }
+        }.getOrDefault(emptyMap())
+    }
+
+    /** Which predefined effects the vibrator supports. Asked once, in one call. */
+    private val predefinedSupport: Map<Int, Boolean> by lazy {
+        val vib = vibrator ?: return@lazy emptyMap()
+        val ids = intArrayOf(
+            VibrationEffect.EFFECT_TICK,
+            VibrationEffect.EFFECT_CLICK,
+            VibrationEffect.EFFECT_HEAVY_CLICK,
+            VibrationEffect.EFFECT_DOUBLE_CLICK
+        )
+        runCatching {
+            val supported = vib.areEffectsSupported(*ids)
+            // "Unknown" still plays (the system falls back to its own waveform); only a clear "no" is skipped.
+            ids.indices.associate { ids[it] to (supported[it] != Vibrator.VIBRATION_EFFECT_SUPPORT_NO) }
+        }.getOrDefault(emptyMap())
+    }
 
     init {
         instance = this
+        // Build every effect ahead of the first touch, off the main thread.
+        scope.launch {
+            runCatching {
+                for (level in HapticsLevel.entries) {
+                    if (level == HapticsLevel.OFF) continue
+                    for (event in HapticEvent.entries) effectFor(event, level)
+                }
+            }
+        }
     }
 
     fun attachView(view: View) {
@@ -279,15 +333,19 @@ class LMusicHapticsEngine @Inject constructor(
         val currentLevel = level.value
         if (currentLevel == HapticsLevel.OFF) return
         if (!isAllowed(event, currentLevel)) return
-        if (!passesRateLimit(event)) return
+        if (!rateLimiter.tryAcquire(event)) return
         play(event, currentLevel)
     }
 
     private fun play(event: HapticEvent, level: HapticsLevel) {
         try {
-            if (playComposition(event, level)) return
-            if (playPredefined(event, level)) return
-            playViewFallback(event)
+            val vib = vibrator
+            val effect = if (vib != null) effectFor(event, level) else null
+            if (vib != null && effect != null) {
+                vib.vibrate(effect, touchAttributes)
+            } else {
+                playViewFallback(event)
+            }
         } catch (_: Throwable) {
             // Haptics must never crash the app.
         }
@@ -303,157 +361,35 @@ class LMusicHapticsEngine @Inject constructor(
         }
     }
 
-    private fun isLightTick(event: HapticEvent) = when (event) {
-        HapticEvent.SeekTick, HapticEvent.VolumeStep, HapticEvent.DragSlot,
-        HapticEvent.Selection, HapticEvent.SheetSnap, HapticEvent.Tap, HapticEvent.PageChange -> true
-        else -> false
+    /** The prebuilt effect for [event] at [level], or null when only the view fallback can play it. */
+    private fun effectFor(event: HapticEvent, level: HapticsLevel): VibrationEffect? {
+        val slot = level.ordinal * eventCount + event.ordinal
+        val cached = effects.get(slot)
+        if (cached != null) return cached as? VibrationEffect
+        // Two threads may build the same slot once at start-up; both results are identical.
+        val built: Any = buildComposition(event, level) ?: buildPredefined(event, level) ?: NO_EFFECT
+        effects.compareAndSet(slot, null, built)
+        return effects.get(slot) as? VibrationEffect
     }
 
-    /** Same-event window. Long patterns and sheet settles get a longer one so they never stack. */
-    private fun sameEventWindow(event: HapticEvent): Long = when (event) {
-        HapticEvent.Celebration, HapticEvent.Heartbeat, HapticEvent.Chime -> 450L
-        HapticEvent.SheetOpen, HapticEvent.SheetClose -> 250L
-        HapticEvent.Success, HapticEvent.Error -> 150L
-        HapticEvent.PageChange -> 80L
-        else -> SAME_EVENT_WINDOW_MS
-    }
-
-    @Synchronized
-    private fun passesRateLimit(event: HapticEvent): Boolean {
-        val now = SystemClock.uptimeMillis()
-        val index = event.ordinal
-        // The same event twice within a short window is almost always a double trigger.
-        if (now - lastEventTime[index] < sameEventWindow(event)) return false
-        if (isLightTick(event) && now - lastLightTickTime < MIN_TICK_INTERVAL_MS) return false
-        lastEventTime[index] = now
-        if (isLightTick(event)) lastLightTickTime = now
-        return true
-    }
-
-    private data class Primitive(val id: Int, val scale: Float, val delayMs: Int = 0)
-
-    /** The base ("old Full") patterns. Subtle/Full/Strong scale these unless Strong has its own. */
-    private fun basePrimitives(event: HapticEvent): List<Primitive> = when (event) {
-        HapticEvent.PlayPause -> listOf(Primitive(CLICK, 0.7f))
-        HapticEvent.Skip -> listOf(Primitive(QUICK_RISE, 0.25f), Primitive(CLICK, 0.5f))
-        HapticEvent.SeekTick -> listOf(Primitive(TICK, 0.35f))
-        HapticEvent.SeekEdge -> listOf(Primitive(THUD, 0.55f))
-        HapticEvent.ScrubStart -> listOf(Primitive(TICK, 0.6f))
-        HapticEvent.ScrubEnd -> listOf(Primitive(CLICK, 0.4f))
-        HapticEvent.VolumeStep -> listOf(Primitive(LOW_TICK, 0.5f))
-        HapticEvent.ToggleOn -> listOf(Primitive(CLICK, 0.6f))
-        HapticEvent.ToggleOff -> listOf(Primitive(LOW_TICK, 0.8f))
-        HapticEvent.LongPress -> listOf(Primitive(THUD, 0.6f))
-        HapticEvent.Like -> listOf(Primitive(QUICK_RISE, 0.4f), Primitive(CLICK, 0.9f, delayMs = 30))
-        HapticEvent.Unlike -> listOf(Primitive(QUICK_FALL, 0.5f))
-        HapticEvent.DragLift -> listOf(Primitive(QUICK_RISE, 0.3f), Primitive(TICK, 0.7f))
-        HapticEvent.DragSlot -> listOf(Primitive(TICK, 0.45f))
-        HapticEvent.DragDrop -> listOf(Primitive(CLICK, 0.65f))
-        HapticEvent.SwipeThreshold -> listOf(Primitive(CLICK, 0.55f))
-        HapticEvent.RefreshTrigger -> listOf(Primitive(SLOW_RISE, 0.3f), Primitive(CLICK, 0.7f))
-        HapticEvent.Success -> listOf(Primitive(TICK, 0.5f), Primitive(CLICK, 0.8f, delayMs = 60))
-        HapticEvent.Error -> listOf(
-            Primitive(CLICK, 0.8f),
-            Primitive(CLICK, 0.8f, delayMs = 80),
-            Primitive(QUICK_FALL, 0.4f, delayMs = 20)
-        )
-        HapticEvent.Selection -> listOf(Primitive(TICK, 0.5f))
-        HapticEvent.SheetSnap -> listOf(Primitive(LOW_TICK, 0.6f))
-        HapticEvent.Tap -> listOf(Primitive(TICK, 0.3f))
-        HapticEvent.SheetOpen -> listOf(Primitive(QUICK_RISE, 0.25f), Primitive(CLICK, 0.4f))
-        HapticEvent.SheetClose -> listOf(Primitive(QUICK_FALL, 0.4f), Primitive(LOW_TICK, 0.3f, delayMs = 10))
-        HapticEvent.PageChange -> listOf(Primitive(TICK, 0.45f))
-        HapticEvent.Celebration -> listOf(
-            Primitive(TICK, 0.35f),
-            Primitive(TICK, 0.5f, delayMs = 60),
-            Primitive(CLICK, 0.6f, delayMs = 60),
-            Primitive(QUICK_RISE, 0.35f, delayMs = 40),
-            Primitive(CLICK, 0.75f, delayMs = 20)
-        )
-        HapticEvent.Chime -> listOf(Primitive(TICK, 0.2f), Primitive(TICK, 0.15f, delayMs = 140))
-        HapticEvent.Heartbeat -> listOf(Primitive(CLICK, 0.6f), Primitive(LOW_TICK, 0.45f, delayMs = 110))
-    }
-
-    /** Hand-tuned, richer patterns for Strong. Null = base pattern x [STRONG_SCALE]. */
-    private fun strongPrimitives(event: HapticEvent): List<Primitive>? = when (event) {
-        HapticEvent.PlayPause -> listOf(Primitive(CLICK, 1f), Primitive(LOW_TICK, 0.6f, delayMs = 30))
-        HapticEvent.Skip -> listOf(Primitive(QUICK_RISE, 0.7f), Primitive(CLICK, 1f))
-        HapticEvent.Like -> listOf(
-            Primitive(CLICK, 0.8f),
-            Primitive(CLICK, 1f, delayMs = 60),
-            Primitive(THUD, 0.7f, delayMs = 40)
-        )
-        HapticEvent.Unlike -> listOf(Primitive(QUICK_FALL, 0.8f))
-        HapticEvent.ToggleOn -> listOf(Primitive(QUICK_RISE, 0.5f), Primitive(CLICK, 1f))
-        HapticEvent.ToggleOff -> listOf(Primitive(QUICK_FALL, 0.85f))
-        HapticEvent.Success -> listOf(
-            Primitive(TICK, 0.6f),
-            Primitive(CLICK, 0.75f, delayMs = 55),
-            Primitive(CLICK, 1f, delayMs = 55)
-        )
-        HapticEvent.Error -> listOf(Primitive(THUD, 1f), Primitive(LOW_TICK, 0.8f, delayMs = 60))
-        HapticEvent.LongPress -> listOf(Primitive(SLOW_RISE, 0.6f), Primitive(CLICK, 1f))
-        HapticEvent.SeekTick -> listOf(Primitive(TICK, 0.7f))
-        HapticEvent.SheetSnap -> listOf(Primitive(THUD, 0.6f))
-        HapticEvent.Tap -> listOf(Primitive(TICK, 0.55f))
-        HapticEvent.Selection -> listOf(Primitive(TICK, 0.8f))
-        HapticEvent.DragLift -> listOf(Primitive(QUICK_RISE, 0.55f), Primitive(CLICK, 0.85f))
-        HapticEvent.DragDrop -> listOf(Primitive(CLICK, 1f), Primitive(LOW_TICK, 0.5f, delayMs = 25))
-        HapticEvent.SheetOpen -> listOf(Primitive(QUICK_RISE, 0.45f), Primitive(CLICK, 0.75f))
-        HapticEvent.SheetClose -> listOf(Primitive(QUICK_FALL, 0.7f), Primitive(LOW_TICK, 0.5f, delayMs = 15))
-        HapticEvent.PageChange -> listOf(Primitive(TICK, 0.75f))
-        HapticEvent.Celebration -> listOf(
-            Primitive(TICK, 0.6f),
-            Primitive(TICK, 0.8f, delayMs = 55),
-            Primitive(CLICK, 0.9f, delayMs = 55),
-            Primitive(QUICK_RISE, 0.6f, delayMs = 40),
-            Primitive(CLICK, 1f, delayMs = 20),
-            Primitive(THUD, 0.5f, delayMs = 60)
-        )
-        // Chime stays soft on purpose: it fires while the user is focusing.
-        HapticEvent.Chime -> listOf(Primitive(TICK, 0.3f), Primitive(TICK, 0.22f, delayMs = 140))
-        HapticEvent.Heartbeat -> listOf(
-            Primitive(CLICK, 1f),
-            Primitive(THUD, 0.7f, delayMs = 100),
-            Primitive(LOW_TICK, 0.5f, delayMs = 220)
-        )
-        else -> null
-    }
-
-    private fun primitivesFor(event: HapticEvent, level: HapticsLevel): List<Primitive> {
-        if (level == HapticsLevel.STRONG) strongPrimitives(event)?.let { return it }
-        val scale = when (level) {
-            HapticsLevel.SUBTLE -> SUBTLE_SCALE
-            HapticsLevel.FULL -> FULL_SCALE
-            HapticsLevel.STRONG -> STRONG_SCALE
-            HapticsLevel.OFF -> 0f
-        }
-        // Chime must stay very soft at every level.
-        val effective = if (event == HapticEvent.Chime) scale.coerceAtMost(1.2f) else scale
-        return basePrimitives(event).map { it.copy(scale = it.scale * effective) }
-    }
-
-    private fun isPrimitiveSupported(vib: Vibrator, id: Int): Boolean = synchronized(primitiveSupport) {
-        primitiveSupport.getOrPut(id) { vib.areAllPrimitivesSupported(id) }
-    }
-
-    private fun playComposition(event: HapticEvent, level: HapticsLevel): Boolean {
-        val vib = vibrator ?: return false
+    private fun buildComposition(event: HapticEvent, level: HapticsLevel): VibrationEffect? {
+        if (vibrator == null) return null
+        val support = primitiveSupport
         val composition = VibrationEffect.startComposition()
         var carriedDelay = 0
         var added = 0
-        primitivesFor(event, level).forEach { p ->
-            if (isPrimitiveSupported(vib, p.id)) {
-                composition.addPrimitive(p.id, p.scale.coerceIn(0.05f, 1f), p.delayMs + carriedDelay)
+        HapticPatterns.primitivesFor(event, level).forEach { p ->
+            if (support[p.id] == true) {
+                // Never start with a pause: a leading delay is pure latency.
+                val delay = if (added == 0) 0 else p.delayMs + carriedDelay
+                composition.addPrimitive(p.id, p.scale, delay)
                 carriedDelay = 0
                 added++
             } else {
                 carriedDelay += p.delayMs
             }
         }
-        if (added == 0) return false
-        vib.vibrate(composition.compose(), touchAttributes)
-        return true
+        return if (added == 0) null else composition.compose()
     }
 
     private fun predefinedFor(event: HapticEvent, level: HapticsLevel): Int {
@@ -470,12 +406,11 @@ class LMusicHapticsEngine @Inject constructor(
         }
     }
 
-    private fun playPredefined(event: HapticEvent, level: HapticsLevel): Boolean {
-        val vib = vibrator ?: return false
+    private fun buildPredefined(event: HapticEvent, level: HapticsLevel): VibrationEffect? {
+        if (vibrator == null) return null
         val effect = predefinedFor(event, level)
-        if (vib.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_NO) return false
-        vib.vibrate(VibrationEffect.createPredefined(effect), touchAttributes)
-        return true
+        if (predefinedSupport[effect] == false) return null
+        return VibrationEffect.createPredefined(effect)
     }
 
     private fun viewConstantFor(event: HapticEvent): Int = when (event) {
@@ -494,6 +429,7 @@ class LMusicHapticsEngine @Inject constructor(
         HapticEvent.PlayPause, HapticEvent.Skip -> HapticFeedbackConstants.CONTEXT_CLICK
     }
 
+    /** Last resort only (no usable vibrator effect). A view must be touched on the main thread. */
     private fun playViewFallback(event: HapticEvent) {
         val view = viewRef?.get() ?: return
         val constant = viewConstantFor(event)
@@ -505,12 +441,8 @@ class LMusicHapticsEngine @Inject constructor(
     }
 
     companion object {
-        private const val SUBTLE_SCALE = 0.55f
-        private const val FULL_SCALE = 1.35f
-        private const val STRONG_SCALE = 1.7f
-        private const val MIN_TICK_INTERVAL_MS = 35L
-        private const val SAME_EVENT_WINDOW_MS = 30L
-
+        /** Marks a slot as "built, nothing playable" so it is not rebuilt on every call. */
+        private val NO_EFFECT = Any()
 
         @Volatile
         internal var instance: LMusicHapticsEngine? = null
@@ -520,15 +452,6 @@ class LMusicHapticsEngine @Inject constructor(
         fun current(): LMusicHapticsEngine? = instance
     }
 }
-
-// Composition primitive ids (plain vals: KSP chokes on const vals that reference Java fields here).
-private val CLICK: Int get() = VibrationEffect.Composition.PRIMITIVE_CLICK
-private val TICK: Int get() = VibrationEffect.Composition.PRIMITIVE_TICK
-private val LOW_TICK: Int get() = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-private val THUD: Int get() = VibrationEffect.Composition.PRIMITIVE_THUD
-private val QUICK_RISE: Int get() = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
-private val QUICK_FALL: Int get() = VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
-private val SLOW_RISE: Int get() = VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
 
 /** Same DataStore for the backup module (data/backup/module/FeatureDataStores.kt). */
 internal val Context.backupHapticsDataStore: DataStore<Preferences> get() = hapticsDataStore

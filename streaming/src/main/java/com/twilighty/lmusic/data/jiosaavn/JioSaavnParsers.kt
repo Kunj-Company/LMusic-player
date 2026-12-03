@@ -250,7 +250,7 @@ object JioSaavnParsers {
         val title = (item.str("title") ?: item.str("name"))?.let(::decode)?.takeIf { it.isNotBlank() } ?: return null
         val info = item.obj("more_info")
         val subtitle = item.str("subtitle")?.let(::decode)?.takeIf { it.isNotBlank() }
-            ?: info?.str("song_count")?.takeIf { it.isNotBlank() }?.let { "$it songs" }
+            ?: info?.str("song_count")?.takeIf { it.isNotBlank() }?.let { if (it.trim() == "1") "1 song" else "$it songs" }
             ?: item.str("description")?.let(::decode)
             ?: when (kind) {
                 JioSaavnItemKind.ALBUM -> "Album"

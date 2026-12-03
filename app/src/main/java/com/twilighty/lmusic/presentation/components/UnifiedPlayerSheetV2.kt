@@ -301,8 +301,8 @@ fun UnifiedPlayerSheetV2(
         targetExpanded: Boolean,
         animationSpec: androidx.compose.animation.core.AnimationSpec<Float> = sheetAnimationSpec,
         initialVelocity: Float = 0f
-    ) {
-        sheetMotionController.animateTo(
+    ): Boolean {
+        return sheetMotionController.animateTo(
             targetExpanded = targetExpanded,
             canExpand = showPlayerContentArea,
             collapsedY = sheetCollapsedTargetY,
@@ -326,7 +326,11 @@ fun UnifiedPlayerSheetV2(
                 currentSheetContentState == PlayerSheetState.COLLAPSED
 
         previousSheetState = currentSheetContentState
-        animatePlayerSheet(targetExpanded = targetExpanded)
+        val joinedRunningSettle = animatePlayerSheet(targetExpanded = targetExpanded)
+        // A drag release already runs the collapse spring and its own squash
+        // (SheetVerticalDragGestureHandler.onDragEnd). Restarting either here made the sheet
+        // stall right after the finger lifted.
+        if (joinedRunningSettle && !targetExpanded) return@LaunchedEffect
 
         if (showPlayerContentArea) {
             scope.launch {
@@ -482,7 +486,6 @@ fun UnifiedPlayerSheetV2(
     )
     val internalIsKeyboardVisible = sheetOverlayState.internalIsKeyboardVisible
     val actuallyShowSheetContent = sheetOverlayState.actuallyShowSheetContent
-    val isQueueVisible = sheetOverlayState.isQueueVisible
     val bottomSheetOpenFraction = sheetOverlayState.bottomSheetOpenFraction
     val queueScrimAlpha = sheetOverlayState.queueScrimAlpha
     val shouldRenderQueueHost by remember(internalIsKeyboardVisible, selectedSongForInfo) {
@@ -693,7 +696,7 @@ fun UnifiedPlayerSheetV2(
                             currentSheetContentState = currentSheetContentState,
                             carouselStyle = carouselStyle,
                             fullPlayerLoadingTweaks = fullPlayerLoadingTweaks,
-                            isSheetDragGestureActive = sheetBackAndDragState.isDraggingPlayerArea,
+                            isSheetDragGestureActiveProvider = sheetBackAndDragState.isDraggingPlayerAreaProvider,
                             miniContentOffsetXProvider = { offsetAnimatable.value },
                             miniContentWidthPx = screenWidthPx,
                             playerViewModel = playerViewModel,
@@ -730,7 +733,8 @@ fun UnifiedPlayerSheetV2(
                 )
             }
 
-            BackHandler(enabled = isQueueVisible && !internalIsKeyboardVisible) {
+            // Keyed on the open flag alone, so back still closes a sheet that has not been measured yet.
+            BackHandler(enabled = showQueueSheet && !internalIsKeyboardVisible) {
                 sheetActionHandlers.animateQueueSheet(false)
             }
 

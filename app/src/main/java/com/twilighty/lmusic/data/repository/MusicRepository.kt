@@ -14,6 +14,13 @@ import com.twilighty.lmusic.data.model.Song
 import kotlinx.coroutines.flow.Flow
 import com.twilighty.lmusic.data.database.TelegramChannelEntity
 
+/** What Search shows on a genre tile: how many songs it has and up to four local covers. */
+@androidx.compose.runtime.Immutable
+data class GenreArtwork(
+    val songCount: Int,
+    val artUris: List<String>,
+)
+
 interface MusicRepository {
     /**
      * Obtiene la lista de archivos de audio (canciones) filtrada por directorios permitidos.
@@ -306,6 +313,13 @@ interface MusicRepository {
      * @return Flow que emite una lista de objetos Genre.
      */
     fun getGenres(): Flow<List<com.twilighty.lmusic.data.model.Genre>>
+
+    /**
+     * Song count and up to four local album covers per genre, keyed by [com.twilighty.lmusic.data.model.Genre.id].
+     * One query for every genre; covers come from the genre's biggest albums first.
+     */
+    fun getGenreArtwork(): Flow<Map<String, GenreArtwork>> =
+        kotlinx.coroutines.flow.flowOf(emptyMap())
 
     suspend fun getLyrics(
         song: Song,

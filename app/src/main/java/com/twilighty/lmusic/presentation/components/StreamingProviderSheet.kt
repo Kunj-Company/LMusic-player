@@ -4,8 +4,10 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -34,8 +36,9 @@ import com.twilighty.lmusic.ui.theme.GoogleSansRounded
 
 /**
  * Bottom sheet that lets the user choose between streaming providers.
- * Uses a segmented Material 3 Expressive list that matches the other
- * bottom sheets in the app while keeping provider order and icon colors intact.
+ * Uses a segmented Material 3 Expressive list that matches the other bottom sheets.
+ * Order: the built-in services first, then Telegram, then accounts that need a
+ * server or sign-in, with the not-yet-available one last.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +75,8 @@ fun StreamingProviderSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // The list is taller than the sheet on small screens: scroll, don't squash the last row.
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -110,6 +115,34 @@ fun StreamingProviderSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ProviderRow(
+                        iconPainter = painterResource(R.drawable.ic_music_placeholder),
+                        iconTint = Color(0xFFFF0033),
+                        title = "YouTube Music",
+                        subtitle = if (isYouTubeMusicLoggedIn) "Connected" else "Feed, library, and downloads",
+                        shape = providerSegmentItemShape,
+                        isConnected = isYouTubeMusicLoggedIn,
+                        onClick = {
+                            // Search, play and download work signed out; sign-in lives on the Library tab.
+                            onNavigateToYouTubeMusicDashboard()
+                            onDismissRequest()
+                        }
+                    )
+
+                    ProviderRow(
+                        iconPainter = painterResource(R.drawable.ic_music_placeholder),
+                        iconTint = Color(0xFF2BC5B4),
+                        title = "JioSaavn",
+                        subtitle = if (isJioSaavnLoggedIn) "Connected" else "Feed, library, and downloads",
+                        shape = providerSegmentItemShape,
+                        isConnected = isJioSaavnLoggedIn,
+                        onClick = {
+                            // Search, play and download work signed out; sign-in lives on the Library tab.
+                            onNavigateToJioSaavnDashboard()
+                            onDismissRequest()
+                        }
+                    )
+
+                    ProviderRow(
                         iconPainter = painterResource(R.drawable.telegram),
                         iconTint = Color(0xFF2AABEE),
                         title = "Telegram",
@@ -119,16 +152,6 @@ fun StreamingProviderSheet(
                             context.startActivity(Intent(context, TelegramLoginActivity::class.java))
                             onDismissRequest()
                         }
-                    )
-
-                    ProviderRow(
-                        iconPainter = painterResource(R.drawable.rounded_drive_export_24),
-                        iconTint = Color(0xFF4285F4),
-                        title = "Google Drive",
-                        subtitle = "Coming soon",
-                        shape = providerSegmentItemShape,
-                        enabled = false,
-                        onClick = { }
                     )
 
                     ProviderRow(
@@ -183,34 +206,6 @@ fun StreamingProviderSheet(
                     )
 
                     ProviderRow(
-                        iconPainter = painterResource(R.drawable.ic_music_placeholder),
-                        iconTint = Color(0xFFFF0033),
-                        title = "YouTube Music",
-                        subtitle = if (isYouTubeMusicLoggedIn) "Connected" else "Feed, library, and downloads",
-                        shape = providerSegmentItemShape,
-                        isConnected = isYouTubeMusicLoggedIn,
-                        onClick = {
-                            // Search, play and download work signed out; sign-in lives on the Library tab.
-                            onNavigateToYouTubeMusicDashboard()
-                            onDismissRequest()
-                        }
-                    )
-
-                    ProviderRow(
-                        iconPainter = painterResource(R.drawable.ic_music_placeholder),
-                        iconTint = Color(0xFF2BC5B4),
-                        title = "JioSaavn",
-                        subtitle = if (isJioSaavnLoggedIn) "Connected" else "Feed, library, and downloads",
-                        shape = providerSegmentItemShape,
-                        isConnected = isJioSaavnLoggedIn,
-                        onClick = {
-                            // Search, play and download work signed out; sign-in lives on the Library tab.
-                            onNavigateToJioSaavnDashboard()
-                            onDismissRequest()
-                        }
-                    )
-
-                    ProviderRow(
                         iconPainter = painterResource(R.drawable.qq_music),
                         iconTint = Color(0xFF31C27C),
                         title = "QQ Music",
@@ -225,6 +220,16 @@ fun StreamingProviderSheet(
                             }
                             onDismissRequest()
                         }
+                    )
+
+                    ProviderRow(
+                        iconPainter = painterResource(R.drawable.rounded_drive_export_24),
+                        iconTint = Color(0xFF4285F4),
+                        title = "Google Drive",
+                        subtitle = "Coming soon",
+                        shape = providerSegmentItemShape,
+                        enabled = false,
+                        onClick = { }
                     )
                 }
             }

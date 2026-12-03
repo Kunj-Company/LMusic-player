@@ -1,6 +1,31 @@
 package com.twilighty.lmusic.presentation.components
 
 import android.Manifest
+import android.app.Activity
+import android.content.ContextWrapper
+import android.net.Uri
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.core.app.ActivityCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.mediarouter.app.SystemOutputSwitcherDialogController
+import com.twilighty.lmusic.presentation.viewmodel.CastConnectionFailure
+import com.twilighty.lmusic.presentation.viewmodel.CastFailureReason
+import com.twilighty.lmusic.presentation.viewmodel.CastSheetViewModel
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -166,6 +191,7 @@ fun CastBottomSheet(
     onDismiss: () -> Unit,
     onExpansionChanged: (Float) -> Unit = {}
 ) {
+    val sheetViewModel: CastSheetViewModel = hiltViewModel()
     val routes by playerViewModel.castRoutes.collectAsStateWithLifecycle()
     val selectedRoute by playerViewModel.selectedRoute.collectAsStateWithLifecycle()
     val routeVolume by playerViewModel.routeVolume.collectAsStateWithLifecycle()
@@ -180,112 +206,162 @@ fun CastBottomSheet(
     val isCastConnecting by playerViewModel.isCastConnecting.collectAsStateWithLifecycle()
     val trackVolume by playerViewModel.trackVolume.collectAsStateWithLifecycle()
     val isPlaying = playerViewModel.stablePlayerState.collectAsStateWithLifecycle().value.isPlaying
+    val connectionFailure by sheetViewModel.connectionFailure.collectAsStateWithLifecycle()
+    val isBluetoothDiscovering by sheetViewModel.isBluetoothDiscovering.collectAsStateWithLifecycle()
+    val recentDeviceIds by sheetViewModel.recentDeviceIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // Only Bluetooth needs a runtime permission. Cast devices are found by Google Play services
+    // without one, so a missing permission never blocks the sheet: it is asked for inline.
     val requiredPermissions = remember {
         buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
                 add(Manifest.permission.BLUETOOTH_SCAN)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            }
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-            }
         }
     }
     var missingPermissions by remember { mutableStateOf(missingCastPermissions(context, requiredPermissions)) }
+    // Set once Android stops showing the dialog; the button then leads to the app's settings page.
+    var permissionDeniedForGood by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         missingPermissions = missingCastPermissions(context, requiredPermissions)
         if (missingPermissions.isEmpty()) {
-            playerViewModel.refreshLocalConnectionInfo(refreshBluetoothDevices = true)
+            permissionDeniedForGood = false
+            sheetViewModel.rescan()
+        } else {
+            val activity = context.findCastSheetActivity()
+            permissionDeniedForGood = activity != null && missingPermissions.none {
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            }
         }
     }
 
-    LaunchedEffect(Unit) {
-        missingPermissions = missingCastPermissions(context, requiredPermissions)
-        if (missingPermissions.isEmpty()) {
-            playerViewModel.refreshLocalConnectionInfo(refreshBluetoothDevices = true)
+    // Look for devices only while the sheet is on screen and the app is in the foreground.
+    DisposableEffect(sheetViewModel) {
+        // A Bluetooth scan can make Bluetooth audio stutter, so it is skipped while that is the output.
+        sheetViewModel.onSheetShown(scanBluetooth = bluetoothName.isNullOrBlank())
+        onDispose {
+            sheetViewModel.onSheetHidden()
+            sheetViewModel.dismissFailure()
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        // Back from the permission dialog or a settings page: read everything again.
+        missingPermissions = missingCastPermissions(context, requiredPermissions)
+        if (missingPermissions.isEmpty()) permissionDeniedForGood = false
+        sheetViewModel.onSheetShown(scanBluetooth = false)
+        sheetViewModel.refreshConnectionInfo()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        sheetViewModel.onSheetHidden()
+    }
+
+    val bluetoothNeedsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        Manifest.permission.BLUETOOTH_CONNECT in missingPermissions
 
     val activeRoute = selectedRoute?.takeUnless { it.isDefault }
     val isRemoteSession = (isRemotePlaybackActive || isCastConnecting) && activeRoute != null
 
-    val availableRoutes = if (isWifiEnabled) {
-        routes.filterNot { it.isDefault }
-    } else {
-        emptyList()
+    // The route that was tapped, until the Cast SDK says it is connecting (or a few seconds pass).
+    var awaitingRouteId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(awaitingRouteId, isCastConnecting, isRemotePlaybackActive, connectionFailure) {
+        if (awaitingRouteId == null) return@LaunchedEffect
+        if (isCastConnecting || isRemotePlaybackActive || connectionFailure != null) {
+            awaitingRouteId = null
+        } else {
+            delay(AWAIT_CAST_SESSION_MS)
+            awaitingRouteId = null
+        }
+    }
+
+    // Cast needs Wi-Fi, but the device that is playing stays listed if Wi-Fi drops.
+    val availableRoutes = routes.filter { route ->
+        !route.isDefault && (isWifiEnabled || route.id == activeRoute?.id)
     }
     val bluetoothDevices = bluetoothAudioDeviceStates
         .map { state -> state.copy(name = state.name.trim()) }
         .filter { it.name.isNotEmpty() }
         .distinctBy { it.stableId() }
-    val activeBluetoothName = bluetoothName
+    val activeBluetoothDevice = bluetoothName
         ?.trim()
-        ?.takeIf { activeName ->
-            activeName.isNotEmpty() && bluetoothDevices.any { it.name == activeName }
-        }
+        ?.takeIf { it.isNotEmpty() && isBluetoothEnabled }
+        ?.let { activeName -> bluetoothDevices.firstOrNull { it.name == activeName } }
+    val activeBluetoothName = activeBluetoothDevice?.name
+    val bluetoothIsOutput = activeBluetoothName != null && !isRemoteSession
+    val phoneIsOutput = !isRemoteSession && activeBluetoothName == null
 
-    val devices = buildList {
-        if (isWifiEnabled) {
-            addAll(
-                availableRoutes.map { route ->
-                    val isRouteActive = activeRoute?.id == route.id
-                    val normalizedConnectionState = when {
-                        isRouteActive && isCastConnecting ->
-                            MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING
-                        isRouteActive && isRemoteSession ->
-                            MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED
-                        route.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED ->
-                            MediaRouter.RouteInfo.CONNECTION_STATE_DISCONNECTED
-                        else -> route.connectionState
-                    }
+    val unorderedDevices = buildList {
+        add(
+            CastDeviceUi(
+                id = CAST_PHONE_DEVICE_ID,
+                name = stringResource(R.string.presentation_batch_g_cast_this_phone),
+                kind = CastDeviceKind.PHONE,
+                state = if (phoneIsOutput) CastRowState.CONNECTED else CastRowState.AVAILABLE,
+                isCurrentOutput = phoneIsOutput
+            )
+        )
 
-                    CastDeviceUi(
-                        id = route.id,
-                        name = route.name,
-                        deviceType = route.deviceType,
-                        playbackType = route.playbackType,
-                        connectionState = normalizedConnectionState,
-                        volumeHandling = route.volumeHandling,
-                        volume = route.volume,
-                        volumeMax = route.volumeMax,
-                        isSelected = isRouteActive
-                    )
-                }
+        availableRoutes.forEach { route ->
+            val isSelectedRoute = activeRoute?.id == route.id
+            val state = castRouteRowState(
+                isSelectedRoute = isSelectedRoute,
+                isCastConnecting = isCastConnecting,
+                isRemotePlaybackActive = isRemotePlaybackActive,
+                hasFailed = connectionFailure?.routeId == route.id,
+                isAwaitingSession = awaitingRouteId == route.id
+            )
+            add(
+                CastDeviceUi(
+                    id = route.id,
+                    name = route.name,
+                    kind = castRouteDeviceKind(route.deviceType),
+                    state = state,
+                    isCurrentOutput = state == CastRowState.CONNECTED,
+                    description = route.description?.trim()?.takeIf { it.isNotEmpty() },
+                    hasVariableVolume = route.volumeHandling == MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE,
+                    volume = if (isSelectedRoute) routeVolume else route.volume,
+                    volumeMax = route.volumeMax
+                )
             )
         }
 
         if (isBluetoothEnabled) {
             bluetoothDevices.forEach { bluetoothDevice ->
-                val isConnected = bluetoothDevice.name == activeBluetoothName
+                val isActive = bluetoothDevice.name == activeBluetoothName
                 add(
                     CastDeviceUi(
-                        id = "bluetooth_${bluetoothDevice.stableId()}",
+                        id = CAST_BLUETOOTH_ID_PREFIX + bluetoothDevice.stableId(),
                         name = bluetoothDevice.name,
-                        deviceType = MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH_A2DP,
-                        playbackType = MediaRouter.RouteInfo.PLAYBACK_TYPE_LOCAL,
-                        connectionState = if (isConnected) {
-                            MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED
+                        kind = bluetoothDeviceKind(bluetoothDevice.kind),
+                        state = if (isActive || bluetoothDevice.isConnected) {
+                            CastRowState.CONNECTED
                         } else {
-                            MediaRouter.RouteInfo.CONNECTION_STATE_DISCONNECTED
+                            CastRowState.AVAILABLE
                         },
-                        volumeHandling = MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE,
-                        volume = if (isConnected) (trackVolume * 100).toInt() else 0,
-                        volumeMax = 100,
-                        isSelected = isConnected && !isRemoteSession,
+                        isCurrentOutput = isActive && bluetoothIsOutput,
                         batteryPercent = bluetoothDevice.batteryPercent,
                         isBluetooth = true
                     )
                 )
             }
         }
+    }
+
+    // Rows keep the place they were first seen in, so the list holds still while it fills up.
+    var firstSeenIds by remember { mutableStateOf(emptyList<String>()) }
+    val seenIds = rememberFirstSeen(firstSeenIds, unorderedDevices.map { it.id })
+    SideEffect {
+        if (seenIds !== firstSeenIds) firstSeenIds = seenIds
+    }
+    val devices = orderCastDevices(unorderedDevices, recentDeviceIds, seenIds)
+
+    val currentRemoteOutputId = devices.firstOrNull { it.isCurrentOutput && !it.isPhone }?.id
+    LaunchedEffect(currentRemoteOutputId) {
+        currentRemoteOutputId?.let(sheetViewModel::markDeviceUsed)
     }
 
     val activeDevice = if (isRemoteSession) {
@@ -295,25 +371,24 @@ fun CastBottomSheet(
             title = remoteRoute.name,
             subtitle = stringResource(R.string.presentation_batch_g_cast_subtitle_session),
             isRemote = true,
-            icon = when (remoteRoute.deviceType) {
-                MediaRouter.RouteInfo.DEVICE_TYPE_TV -> Icons.Rounded.Tv
-                MediaRouter.RouteInfo.DEVICE_TYPE_REMOTE_SPEAKER, MediaRouter.RouteInfo.DEVICE_TYPE_BUILTIN_SPEAKER -> Icons.Rounded.Speaker
-                MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH_A2DP -> Icons.Rounded.Bluetooth
-                else -> Icons.Filled.Cast
-            },
+            icon = castDeviceIcon(castRouteDeviceKind(remoteRoute.deviceType)),
             isConnecting = isCastConnecting,
             volume = routeVolume.toFloat().coerceAtLeast(0f),
             volumeRange = 0f..remoteRoute.volumeMax.toFloat().coerceAtLeast(1f),
-            connectionLabel = if (isCastConnecting) stringResource(R.string.presentation_batch_g_cast_connecting) else stringResource(R.string.presentation_batch_g_cast_connected)
+            connectionLabel = if (isCastConnecting) stringResource(R.string.presentation_batch_g_cast_connecting) else stringResource(R.string.presentation_batch_g_cast_connected),
+            canAdjustVolume = remoteRoute.volumeHandling == MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE
         )
     } else {
-        val isBluetoothAudio = isBluetoothEnabled && !activeBluetoothName.isNullOrEmpty()
         ActiveDeviceUi(
-            id = "phone",
-            title = if (isBluetoothAudio) activeBluetoothName!! else stringResource(R.string.presentation_batch_g_cast_this_phone),
-            subtitle = if (isBluetoothAudio) stringResource(R.string.presentation_batch_g_cast_bluetooth_audio) else stringResource(R.string.presentation_batch_g_cast_local_playback),
+            id = CAST_PHONE_DEVICE_ID,
+            title = activeBluetoothName ?: stringResource(R.string.presentation_batch_g_cast_this_phone),
+            subtitle = if (activeBluetoothName != null) stringResource(R.string.presentation_batch_g_cast_bluetooth_audio) else stringResource(R.string.presentation_batch_g_cast_local_playback),
             isRemote = false,
-            icon = if (isBluetoothAudio) Icons.Rounded.Bluetooth else Icons.Rounded.Headphones,
+            icon = if (activeBluetoothDevice != null) {
+                castDeviceIcon(bluetoothDeviceKind(activeBluetoothDevice.kind))
+            } else {
+                castDeviceIcon(CastDeviceKind.PHONE)
+            },
             isConnecting = false,
             volume = trackVolume,
             volumeRange = 0f..1f,
@@ -325,12 +400,14 @@ fun CastBottomSheet(
         wifiRadioOn = isWifiRadioOn,
         wifiEnabled = isWifiEnabled,
         wifiSsid = wifiName,
-        isScanning = isRefreshing && availableRoutes.isEmpty(),
-        isRefreshing = isRefreshing,
+        isSearching = isRefreshing || isBluetoothDiscovering,
         devices = devices,
         activeDevice = activeDevice,
         isBluetoothEnabled = isBluetoothEnabled,
-        bluetoothName = activeBluetoothName
+        bluetoothName = activeBluetoothName,
+        bluetoothNeedsPermission = bluetoothNeedsPermission,
+        permissionDeniedForGood = permissionDeniedForGood,
+        failure = connectionFailure
     )
 
     val sheetState = rememberModalBottomSheetState(
@@ -343,6 +420,13 @@ fun CastBottomSheet(
         onDispose { onExpansionChanged(0f) }
     }
 
+    val disconnectRemote = {
+        com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().toggleOff()
+        awaitingRouteId = null
+        // The sheet stays open: it now shows this phone as the output.
+        playerViewModel.disconnect()
+    }
+
     com.twilighty.lmusic.presentation.haptics.HapticBottomSheetEffect(sheetState)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -352,7 +436,7 @@ fun CastBottomSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 12.dp
     ) {
-        // AQUÍ APLICAMOS EL FIX: Anulamos la fábrica de overscroll para todo lo que esté aquí adentro
+        // Overscroll is turned off for everything inside the sheet.
         CompositionLocalProvider(
             LocalOverscrollFactory provides null
         ) {
@@ -360,74 +444,64 @@ fun CastBottomSheet(
                 modifier = Modifier
                     .padding(bottom = 18.dp)
             ) {
-                if (missingPermissions.isNotEmpty()) {
-                    CastPermissionStep(
-                        missingPermissions = missingPermissions,
-                        onRequestPermissions = {
+                CastSheetContent(
+                    state = uiState,
+                    onSelectDevice = { id ->
+                        val device = devices.firstOrNull { it.id == id }
+                        when {
+                            device == null -> Unit
+                            device.isPhone -> when {
+                                isRemoteSession -> disconnectRemote()
+                                bluetoothIsOutput -> openSystemOutputSwitcher(context)
+                                else -> Unit
+                            }
+                            device.isBluetooth -> {
+                                if (device.state == CastRowState.CONNECTED) {
+                                    openSystemOutputSwitcher(context)
+                                } else {
+                                    openSettingsScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+                                }
+                            }
+                            // Tapping the device that is playing disconnects; tapping one that is
+                            // still connecting cancels the attempt.
+                            device.state == CastRowState.CONNECTED ||
+                                device.state == CastRowState.CONNECTING -> disconnectRemote()
+                            else -> routes.firstOrNull { it.id == id }?.let { route ->
+                                com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().toggleOn()
+                                awaitingRouteId = id
+                                playerViewModel.selectRoute(route)
+                            }
+                        }
+                    },
+                    onDisconnect = { disconnectRemote() },
+                    onVolumeChange = { value ->
+                        if (uiState.activeDevice.isRemote) {
+                            playerViewModel.setRouteVolume(value.toInt())
+                        } else {
+                            playerViewModel.setTrackVolume(value)
+                        }
+                    },
+                    onTurnOnWifi = { openSettingsScreen(context, Settings.ACTION_WIFI_SETTINGS) },
+                    onOpenBluetoothSettings = {
+                        openSettingsScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+                    },
+                    onRefresh = { sheetViewModel.rescan() },
+                    onRequestPermission = {
+                        if (permissionDeniedForGood) {
+                            openAppSettings(context)
+                        } else if (missingPermissions.isNotEmpty()) {
                             permissionLauncher.launch(missingPermissions.toTypedArray())
                         }
-                    )
-                } else {
-                    CastSheetContent(
-                        state = uiState,
-                        onSelectDevice = { id ->
-                            com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().toggleOn()
-                            when {
-                                id.startsWith("bluetooth_") -> {
-                                    val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(intent)
-                                }
-                                else -> routes.firstOrNull { it.id == id }?.let { playerViewModel.selectRoute(it) }
-                            }
-                        },
-                        onDisconnect = {
-                            com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().toggleOff()
-                            playerViewModel.disconnect()
-                            onDismiss()
-                        },
-                        onVolumeChange = { value ->
-                            if (uiState.activeDevice.isRemote) {
-                                playerViewModel.setRouteVolume(value.toInt())
-                            } else {
-                                playerViewModel.setTrackVolume(value)
-                            }
-                        },
-                        onTurnOnWifi = {
-                            val intent = Intent(Settings.ACTION_WIFI_SETTINGS)
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        },
-                        onOpenBluetoothSettings = {
-                            val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        },
-                        onRefresh = {
-                            playerViewModel.refreshCastRoutes()
-                            playerViewModel.refreshLocalConnectionInfo(refreshBluetoothDevices = true)
-                        },
-                        startWithControls = isRemoteSession
-                    )
-                }
+                    },
+                    onDismissFailure = { sheetViewModel.dismissFailure() },
+                    startWithControls = isRemoteSession
+                )
             }
         }
     }
 }
 
-private data class CastDeviceUi(
-    val id: String,
-    val name: String,
-    val deviceType: Int,
-    val playbackType: Int,
-    val connectionState: Int,
-    val volumeHandling: Int,
-    val volume: Int,
-    val volumeMax: Int,
-    val isSelected: Boolean,
-    val batteryPercent: Int? = null,
-    val isBluetooth: Boolean = false
-)
+private const val AWAIT_CAST_SESSION_MS = 8_000L
 
 private data class ActiveDeviceUi(
     val id: String,
@@ -438,124 +512,253 @@ private data class ActiveDeviceUi(
     val isConnecting: Boolean,
     val volume: Float,
     val volumeRange: ClosedFloatingPointRange<Float>,
-    val connectionLabel: String
+    val connectionLabel: String,
+    /** False for devices whose volume can only be changed on the device itself. */
+    val canAdjustVolume: Boolean = true
 )
 
 private data class CastSheetUiState(
     val wifiRadioOn: Boolean,
     val wifiEnabled: Boolean,
     val wifiSsid: String? = null,
-    val isScanning: Boolean,
-    val isRefreshing: Boolean,
+    /** A Cast or Bluetooth scan is running. */
+    val isSearching: Boolean,
+    /** Every row, "This phone" included, already in display order. */
     val devices: List<CastDeviceUi>,
     val activeDevice: ActiveDeviceUi,
     val isBluetoothEnabled: Boolean,
-    val bluetoothName: String? = null
-)
+    val bluetoothName: String? = null,
+    val bluetoothNeedsPermission: Boolean = false,
+    val permissionDeniedForGood: Boolean = false,
+    val failure: CastConnectionFailure? = null
+) {
+    val hasOtherDevices: Boolean get() = devices.any { !it.isPhone }
+
+    /** Nothing can be found at all: no Wi-Fi, and Bluetooth is really off (not just not allowed). */
+    val allConnectivityOff: Boolean
+        get() = !wifiEnabled && !isBluetoothEnabled && !bluetoothNeedsPermission
+}
 
 private fun BluetoothAudioDeviceState.stableId(): String {
     return address ?: name.lowercase()
 }
 
+private fun castDeviceIcon(kind: CastDeviceKind): ImageVector = when (kind) {
+    CastDeviceKind.PHONE -> Icons.Rounded.PhoneAndroid
+    CastDeviceKind.SPEAKER -> Icons.Rounded.Speaker
+    CastDeviceKind.TV -> Icons.Rounded.Tv
+    CastDeviceKind.HEADPHONES -> Icons.Rounded.Headphones
+    CastDeviceKind.WATCH -> Icons.Rounded.Watch
+    CastDeviceKind.CAR -> Icons.Rounded.DirectionsCar
+    CastDeviceKind.CAST -> Icons.Filled.Cast
+    CastDeviceKind.BLUETOOTH -> Icons.Rounded.Bluetooth
+}
+
+private tailrec fun Context.findCastSheetActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findCastSheetActivity()
+    else -> null
+}
+
+private fun openSettingsScreen(context: Context, action: String) {
+    runCatching {
+        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+private fun openAppSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}
+
+/**
+ * Opens Android's own output picker, which is the only place the phone speaker and Bluetooth
+ * devices can be switched between. Falls back to Bluetooth settings where it is not available.
+ */
+private fun openSystemOutputSwitcher(context: Context) {
+    val shown = runCatching { SystemOutputSwitcherDialogController.showDialog(context) }.getOrDefault(false)
+    if (!shown) openSettingsScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+}
+
+/** Shown in the device list while Bluetooth devices cannot be read. Cast keeps working without it. */
 @Composable
-private fun CastPermissionStep(
-    missingPermissions: List<String>,
-    onRequestPermissions: () -> Unit
+private fun CastPermissionCard(
+    deniedForGood: Boolean,
+    onRequestPermission: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh)
     ) {
-        Text(
-            text = stringResource(R.string.presentation_batch_g_cast_perm_title),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-        )
-        Text(
-            text = stringResource(R.string.presentation_batch_g_cast_perm_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant
-        )
-
-        Card(
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                PermissionHighlight(
-                    icon = Icons.Rounded.Bluetooth,
-                    title = stringResource(R.string.presentation_batch_g_cast_perm_nearby_title),
-                    description = stringResource(R.string.presentation_batch_g_cast_perm_nearby_desc)
-                )
-                PermissionHighlight(
-                    icon = Icons.Rounded.Wifi,
-                    title = stringResource(R.string.presentation_batch_g_cast_perm_location_title),
-                    description = stringResource(R.string.presentation_batch_g_cast_perm_location_desc)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bluetooth,
+                        contentDescription = null,
+                        tint = colors.primary
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.presentation_batch_g_cast_perm_bluetooth_title),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.presentation_batch_g_cast_perm_inline_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (deniedForGood) {
+                Text(
+                    text = stringResource(R.string.presentation_batch_g_cast_perm_denied_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
                 )
             }
-        }
 
-        Button(
-            onClick = onRequestPermissions,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(50)
-        ) {
-            Text(text = stringResource(R.string.presentation_batch_g_cast_allow_access))
-        }
-
-        if (missingPermissions.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.presentation_batch_g_cast_perm_footer),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = if (deniedForGood) {
+                        stringResource(R.string.presentation_batch_g_cast_open_app_settings)
+                    } else {
+                        stringResource(R.string.presentation_batch_g_cast_allow_access)
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PermissionHighlight(
-    icon: ImageVector,
-    title: String,
-    description: String
+private fun castFailureReasonText(failure: CastConnectionFailure): String = when (failure.reason) {
+    CastFailureReason.TIMEOUT -> stringResource(R.string.presentation_batch_g_cast_failure_timeout)
+    CastFailureReason.NETWORK -> stringResource(R.string.presentation_batch_g_cast_failure_network)
+    CastFailureReason.REFUSED -> stringResource(R.string.presentation_batch_g_cast_failure_refused)
+    CastFailureReason.RECEIVER_APP -> stringResource(R.string.presentation_batch_g_cast_failure_receiver)
+    CastFailureReason.MEDIA_LOAD -> stringResource(R.string.presentation_batch_g_cast_failure_media)
+    CastFailureReason.LOCAL_SERVER -> stringResource(R.string.presentation_batch_g_cast_failure_server)
+    CastFailureReason.UNKNOWN -> {
+        val code = failure.statusCode
+        if (code != null) {
+            stringResource(R.string.presentation_batch_g_cast_failure_unknown_code, code)
+        } else {
+            stringResource(R.string.presentation_batch_g_cast_failure_unknown)
+        }
+    }
+}
+
+/** Says which device could not be reached and why, until dismissed or the next attempt. */
+@Composable
+private fun CastFailureBanner(
+    failure: CastConnectionFailure,
+    onDismiss: () -> Unit
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val colors = MaterialTheme.colorScheme
+    val routeName = failure.routeName?.takeIf { it.isNotBlank() }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(22.dp),
+        color = colors.errorContainer,
+        contentColor = colors.onErrorContainer
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null
             )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = if (routeName != null) {
+                        stringResource(R.string.presentation_batch_g_cast_failure_title_named, routeName)
+                    } else {
+                        stringResource(R.string.presentation_batch_g_cast_failure_title)
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                )
+                Text(
+                    text = castFailureReasonText(failure),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.presentation_batch_g_cast_cd_dismiss_error)
+                )
+            }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    }
+}
+
+/** Bluetooth devices are listed but Wi-Fi is not connected, so no Cast device can show up. */
+@Composable
+private fun CastWifiHint(onOpenWifiSettings: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(
+                onClickLabel = stringResource(R.string.presentation_batch_g_cast_wifi_settings),
+                role = Role.Button,
+                onClick = onOpenWifiSettings
+            ),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer,
+        contentColor = colors.onSurfaceVariant
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(imageVector = Icons.Rounded.WifiOff, contentDescription = null)
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
+                text = stringResource(R.string.presentation_batch_g_cast_no_devices_wifi_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -576,9 +779,11 @@ private fun CastSheetContent(
     onTurnOnWifi: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onRefresh: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onDismissFailure: () -> Unit,
     startWithControls: Boolean = true
 ) {
-    val allConnectivityOff = !state.wifiEnabled && !state.isBluetoothEnabled
+    val allConnectivityOff = state.allConnectivityOff
     val configuration = LocalConfiguration.current
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val maxPagerHeight = (
@@ -610,30 +815,34 @@ private fun CastSheetContent(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier.background(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = CircleShape
-                )
+            // The spinner sits beside the title on both tabs, so a scan starting or ending never
+            // changes the height of the sheet.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    modifier = Modifier.padding(start = 6.dp, end = 8.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(start = 6.dp, end = 8.dp),
                     text = stringResource(R.string.presentation_batch_g_cast_title_connect),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
-
-            AnimatedVisibility(
-                visible = state.isScanning,
-                enter = fadeIn(animationSpec = tween(180)),
-                exit = fadeOut(animationSpec = tween(160)),
-                label = "tabScanningIndicator"
-            ) {
-                BadgeChip(
-                    text = stringResource(R.string.presentation_batch_g_cast_scanning_nearby),
-                    iconVector = Icons.Filled.Refresh,
-                    contentColor = MaterialTheme.colorScheme.primary
-                )
+                if (state.isSearching) {
+                    val searchingLabel = stringResource(R.string.presentation_batch_g_cast_scanning_nearby)
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .semantics { contentDescription = searchingLabel },
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        strokeWidth = 2.5.dp,
+                        strokeCap = StrokeCap.Round
+                    )
+                }
             }
         }
 
@@ -668,16 +877,17 @@ private fun CastSheetContent(
                         onTurnOnWifi = onTurnOnWifi,
                         onOpenBluetoothSettings = onOpenBluetoothSettings,
                         onRefresh = onRefresh,
+                        onRequestPermission = onRequestPermission,
                         bottomSpacing = 20.dp,
                     )
                     1 -> CastDevicesTabContent(
                         state = state,
-                        allConnectivityOff = allConnectivityOff,
                         onSelectDevice = onSelectDevice,
-                        onDisconnect = onDisconnect,
                         onTurnOnWifi = onTurnOnWifi,
                         onOpenBluetoothSettings = onOpenBluetoothSettings,
                         onRefresh = onRefresh,
+                        onRequestPermission = onRequestPermission,
+                        onDismissFailure = onDismissFailure,
                         maxContentHeight = maxPagerHeight,
                     )
                 }
@@ -711,12 +921,12 @@ private fun CastSheetContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Rounded.Speaker,
-                        contentDescription = stringResource(R.string.presentation_batch_g_cast_tab_controls),
+                        contentDescription = null,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        "CONTROLS",
+                        stringResource(R.string.presentation_batch_g_cast_tab_controls).uppercase(),
                         fontFamily = GoogleSansRounded,
                         fontWeight = FontWeight.Bold
                     )
@@ -737,12 +947,12 @@ private fun CastSheetContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Filled.Devices,
-                        contentDescription = stringResource(R.string.presentation_batch_g_cast_tab_devices),
+                        contentDescription = null,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        "DEVICES",
+                        stringResource(R.string.presentation_batch_g_cast_tab_devices).uppercase(),
                         fontFamily = GoogleSansRounded,
                         fontWeight = FontWeight.Bold
                     )
@@ -761,6 +971,7 @@ private fun CastControlsTabContent(
     onTurnOnWifi: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onRefresh: () -> Unit,
+    onRequestPermission: () -> Unit,
     bottomSpacing: Dp,
 ) {
     Column(
@@ -793,7 +1004,7 @@ private fun CastControlsTabContent(
                         text = if (allConnectivityOff) {
                             stringResource(R.string.presentation_batch_g_cast_turn_on_wifi_bt)
                         } else {
-                            "Manage active radios and rescan"
+                            stringResource(R.string.presentation_batch_g_cast_manage_radios)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -810,7 +1021,8 @@ private fun CastControlsTabContent(
                 onWifiClick = onTurnOnWifi,
                 bluetoothEnabled = state.isBluetoothEnabled,
                 bluetoothName = state.bluetoothName,
-                onBluetoothClick = onOpenBluetoothSettings
+                onBluetoothClick = if (state.bluetoothNeedsPermission) onRequestPermission else onOpenBluetoothSettings,
+                bluetoothNeedsPermission = state.bluetoothNeedsPermission
             )
         }
 
@@ -828,12 +1040,12 @@ private fun CastControlsTabContent(
 @Composable
 private fun CastDevicesTabContent(
     state: CastSheetUiState,
-    allConnectivityOff: Boolean,
     onSelectDevice: (String) -> Unit,
-    onDisconnect: () -> Unit,
     onTurnOnWifi: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onRefresh: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onDismissFailure: () -> Unit,
     maxContentHeight: Dp,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -843,56 +1055,80 @@ private fun CastDevicesTabContent(
             .fillMaxWidth()
             .heightIn(max = maxContentHeight)
             .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item(key = "deviceSectionHeader") {
             DeviceSectionHeader(
                 modifier = Modifier.fillMaxWidth(),
-                hasDevices = state.devices.isNotEmpty(),
-                    onRefresh = onRefresh
+                isSearching = state.isSearching,
+                hasDevices = state.hasOtherDevices,
+                onRefresh = onRefresh
             )
         }
 
-        item(key = "refreshIndicator") {
-            AnimatedVisibility(
-                visible = state.isRefreshing,
-                enter = fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-                exit = fadeOut(animationSpec = tween(180)),
-                label = "refreshIndicator"
+        // Always the same height, so the rows do not shift when a scan starts or ends.
+        item(key = "searchProgress") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
             ) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp)),
-                    color = colors.primary,
-                    trackColor = colors.primary.copy(alpha = 0.12f)
+                if (state.isSearching) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(18.dp)),
+                        color = colors.primary,
+                        trackColor = colors.primary.copy(alpha = 0.12f)
+                    )
+                }
+            }
+        }
+
+        state.failure?.let { failure ->
+            item(key = "connectionFailure") {
+                CastFailureBanner(failure = failure, onDismiss = onDismissFailure)
+            }
+        }
+
+        if (state.bluetoothNeedsPermission) {
+            item(key = "bluetoothPermission") {
+                CastPermissionCard(
+                    deniedForGood = state.permissionDeniedForGood,
+                    onRequestPermission = onRequestPermission
                 )
             }
         }
 
-        if (allConnectivityOff) {
-            item(key = "wifiOff") {
+        // "This phone" is always in the list, and the current output is always the first row.
+        items(state.devices, key = { "device_${it.id}" }) { device ->
+            CastDeviceRow(
+                device = device,
+                onClick = { onSelectDevice(device.id) },
+                modifier = Modifier.animateItem()
+            )
+        }
+
+        when {
+            state.allConnectivityOff -> item(key = "wifiOff") {
                 WifiOffIllustration(
                     onTurnOnWifi = onTurnOnWifi,
                     onOpenBluetoothSettings = onOpenBluetoothSettings
                 )
             }
-        } else if (state.isScanning && state.devices.isEmpty()) {
-            item(key = "scanningPlaceholder") {
+            !state.hasOtherDevices && state.isSearching -> item(key = "scanningPlaceholder") {
                 ScanningPlaceholderList()
             }
-        } else if (state.devices.isEmpty()) {
-            item(key = "emptyDevices") {
-                EmptyDeviceState()
-            }
-        } else {
-            items(state.devices, key = { it.id }) { device ->
-                CastDeviceRow(
-                    device = device,
-                    onSelect = { onSelectDevice(device.id) },
-                    onDisconnect = onDisconnect
+            !state.hasOtherDevices -> item(key = "emptyDevices") {
+                EmptyDeviceState(
+                    wifiConnected = state.wifiEnabled,
+                    onSearchAgain = onRefresh,
+                    onOpenWifiSettings = onTurnOnWifi
                 )
+            }
+            !state.wifiEnabled -> item(key = "wifiHint") {
+                CastWifiHint(onOpenWifiSettings = onTurnOnWifi)
             }
         }
     }
@@ -1249,6 +1485,7 @@ private fun CollapsibleCastTopBar(
 @Composable
 private fun DeviceSectionHeader(
     modifier: Modifier = Modifier,
+    isSearching: Boolean,
     hasDevices: Boolean,
     onRefresh: () -> Unit
 ) {
@@ -1258,18 +1495,28 @@ private fun DeviceSectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 4.dp, end = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = stringResource(R.string.presentation_batch_g_cast_nearby_devices),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
-            Text(
-                text = if (hasDevices) "Tap to connect" else "No devices yet",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // With nothing found the empty card below already says so; don't say it twice.
+            val status = when {
+                isSearching -> stringResource(R.string.presentation_batch_g_cast_searching)
+                hasDevices -> stringResource(R.string.presentation_batch_g_cast_tap_to_connect)
+                else -> null
+            }
+            if (status != null) {
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         IconButton(
@@ -1393,34 +1640,46 @@ private fun ActiveDeviceHero(
                         maxLines = 1
                     )
                     if (device.isRemote) {
+                        // Stays enabled while connecting, where it cancels the attempt.
                         Button(
                             onClick = onDisconnect,
-                            enabled = !device.isConnecting,
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer
                             ),
                             modifier = Modifier
-                                .height(46.dp)
                                 .padding(top = 4.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             Icon(
                                 modifier = Modifier.size(22.dp),
                                 painter = painterResource(R.drawable.rounded_mimo_disconnect_24),
-                                contentDescription = stringResource(R.string.presentation_batch_g_cast_cd_disconnect_icon),
+                                contentDescription = null,
                             )
                             Spacer(
                                 modifier = Modifier.width(6.dp)
                             )
-                            Text(stringResource(R.string.presentation_batch_g_cast_disconnect))
+                            Text(
+                                if (device.isConnecting) {
+                                    stringResource(R.string.presentation_batch_g_cast_cancel)
+                                } else {
+                                    stringResource(R.string.presentation_batch_g_cast_disconnect)
+                                }
+                            )
                         }
                     }
                 }
             }
 
-            // Sección de Volumen (Sin cambios)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!device.canAdjustVolume) {
+                // Some Cast devices only take volume changes on the device itself.
+                Text(
+                    text = stringResource(R.string.presentation_batch_g_cast_volume_fixed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1438,6 +1697,7 @@ private fun ActiveDeviceHero(
                     )
                 }
                 val interactionSource = remember { MutableInteractionSource() }
+                val volumeSliderLabel = if (device.isRemote) stringResource(R.string.presentation_batch_g_cast_volume_device) else stringResource(R.string.presentation_batch_g_cast_volume_phone)
                 Slider(
                     value = sliderValue.coerceIn(device.volumeRange.start, device.volumeRange.endInclusive),
                     onValueChange = { newValue ->
@@ -1481,7 +1741,9 @@ private fun ActiveDeviceHero(
                         inactiveTrackColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
                         thumbColor = MaterialTheme.colorScheme.onTertiary
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = volumeSliderLabel }
                 )
             }
         }
@@ -1496,8 +1758,13 @@ private fun buildVolumeLabel(value: Float, max: Float): String {
     }
 }
 
+/** The scan is over and found nothing. Says so, and offers the next step. */
 @Composable
-private fun EmptyDeviceState() {
+private fun EmptyDeviceState(
+    wifiConnected: Boolean,
+    onSearchAgain: () -> Unit,
+    onOpenWifiSettings: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -1506,7 +1773,9 @@ private fun EmptyDeviceState() {
         shape = RoundedCornerShape(22.dp)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1517,121 +1786,146 @@ private fun EmptyDeviceState() {
                 modifier = Modifier.size(36.dp)
             )
             Text(
-                text = stringResource(R.string.presentation_batch_g_cast_searching),
+                text = stringResource(R.string.presentation_batch_g_cast_no_devices_found),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(R.string.presentation_batch_g_cast_searching_hint),
+                text = if (wifiConnected) {
+                    stringResource(R.string.presentation_batch_g_cast_searching_hint)
+                } else {
+                    stringResource(R.string.presentation_batch_g_cast_no_devices_wifi_hint)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Button(
+                onClick = if (wifiConnected) onSearchAgain else onOpenWifiSettings,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            ) {
+                Text(
+                    text = if (wifiConnected) {
+                        stringResource(R.string.presentation_batch_g_cast_search_again)
+                    } else {
+                        stringResource(R.string.presentation_batch_g_cast_wifi_settings)
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
+private fun castDeviceKindLabel(device: CastDeviceUi): String = when (device.kind) {
+    CastDeviceKind.PHONE -> stringResource(R.string.presentation_batch_g_cast_local_playback)
+    CastDeviceKind.SPEAKER -> stringResource(R.string.presentation_batch_g_cast_kind_speaker)
+    CastDeviceKind.TV -> stringResource(R.string.presentation_batch_g_cast_kind_tv)
+    CastDeviceKind.HEADPHONES -> stringResource(R.string.presentation_batch_g_cast_kind_headphones)
+    CastDeviceKind.WATCH -> stringResource(R.string.presentation_batch_g_cast_kind_watch)
+    CastDeviceKind.CAR -> stringResource(R.string.presentation_batch_g_cast_kind_car)
+    CastDeviceKind.CAST -> stringResource(R.string.presentation_batch_g_cast_kind_cast)
+    CastDeviceKind.BLUETOOTH -> stringResource(R.string.presentation_batch_g_cast_kind_bluetooth)
+}
+
+@Composable
+private fun castDeviceStatusText(device: CastDeviceUi): String = when {
+    device.isCurrentOutput -> stringResource(R.string.presentation_batch_g_cast_status_current_output)
+    device.state == CastRowState.CONNECTED -> stringResource(R.string.presentation_batch_g_cast_status_connected)
+    device.state == CastRowState.CONNECTING -> stringResource(R.string.presentation_batch_g_cast_status_connecting)
+    device.state == CastRowState.FAILED -> stringResource(R.string.presentation_batch_g_cast_status_failed)
+    device.isBluetooth -> stringResource(R.string.presentation_batch_g_cast_status_available_connect)
+    else -> stringResource(R.string.presentation_batch_g_cast_status_available)
+}
+
+/** What a tap on the row does, read out by TalkBack ("Double tap to …"). */
+@Composable
+private fun castDeviceClickLabel(device: CastDeviceUi): String = when {
+    device.isPhone -> stringResource(R.string.presentation_batch_g_cast_action_play_on_phone)
+    device.isBluetooth && device.state == CastRowState.CONNECTED ->
+        stringResource(R.string.presentation_batch_g_cast_action_choose_output)
+    device.isBluetooth -> stringResource(R.string.presentation_batch_g_cast_action_bluetooth_settings)
+    device.state == CastRowState.CONNECTED -> stringResource(R.string.presentation_batch_g_cast_disconnect)
+    device.state == CastRowState.CONNECTING -> stringResource(R.string.presentation_batch_g_cast_action_cancel_connecting)
+    device.state == CastRowState.FAILED -> stringResource(R.string.presentation_batch_g_cast_action_retry)
+    else -> stringResource(R.string.presentation_batch_g_cast_action_connect)
+}
+
+@Composable
 private fun CastDeviceRow(
     device: CastDeviceUi,
-    onSelect: () -> Unit,
-    onDisconnect: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     val (containerColor, onContainer) = when {
-        device.isSelected -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        device.isBluetooth -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurface
+        device.isCurrentOutput -> colors.primaryContainer to colors.onPrimaryContainer
+        device.state == CastRowState.FAILED -> colors.errorContainer to colors.onErrorContainer
+        else -> colors.surfaceContainerHigh to colors.onSurface
     }
-
-    val isActiveDevice = device.isSelected && device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED
-    val scallopShape = RoundedStarShape(sides = 8, curve = 0.10, rotation = 0f)
-
-    // Animaciones
-    val infiniteRotation = rememberInfiniteTransition(label = "activeDeviceRotation")
-    val rotation by infiniteRotation.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "deviceRotation"
-    )
-    val backgroundScale by animateFloatAsState(
-        targetValue = if (isActiveDevice) 1.16f else 1f,
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
-        label = "activeDeviceScale"
-    )
-
-    val deviceIcon = when (device.deviceType) {
-        MediaRouter.RouteInfo.DEVICE_TYPE_TV -> Icons.Rounded.Tv
-        MediaRouter.RouteInfo.DEVICE_TYPE_REMOTE_SPEAKER, MediaRouter.RouteInfo.DEVICE_TYPE_BUILTIN_SPEAKER -> Icons.Rounded.Speaker
-        MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH_A2DP -> Icons.Rounded.Bluetooth
-        else -> Icons.Filled.Cast
-    }
+    val rowShape = RoundedCornerShape(28.dp)
+    val statusText = castDeviceStatusText(device)
+    val clickLabel = castDeviceClickLabel(device)
+    // The phone row does nothing while the phone is already the output.
+    val isInert = device.isPhone && device.isCurrentOutput
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(CircleShape) // Mantenemos el clip circular para el ripple
-            .clickable(
-                enabled = true,
-                onClick = when {
-                    device.isBluetooth -> onSelect
-                    device.isSelected &&
-                        device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED -> onDisconnect
-                    device.isSelected &&
-                        device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING -> ({})
-                    else -> onSelect
+            .heightIn(min = 72.dp)
+            .clip(rowShape)
+            .then(
+                if (isInert) {
+                    Modifier.semantics(mergeDescendants = true) {}
+                } else {
+                    Modifier.clickable(
+                        onClickLabel = clickLabel,
+                        role = Role.Button,
+                        onClick = onClick
+                    )
                 }
             ),
-        color = containerColor,
-        tonalElevation = 2.dp
+        shape = rowShape,
+        color = containerColor
     ) {
-        // Usamos Row con IntrinsicSize.Min para que la altura se adapte al contenido de texto
-        // pero permita que el icono se centre verticalmente de forma real.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .padding(12.dp), // Padding uniforme en los 4 lados
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Contenedor del Icono (Leading Content)
             Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .padding(start = 4.dp), // Tamaño fijo para asegurar simetría
+                modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .graphicsLayer(
-                            rotationZ = if (isActiveDevice) rotation else 0f,
-                            scaleX = backgroundScale,
-                            scaleY = backgroundScale
-                        )
-                        .background(
-                            color = onContainer.copy(alpha = 0.12f),
-                            shape = if (isActiveDevice) scallopShape else CircleShape
-                        )
-                )
+                if (device.isCurrentOutput) {
+                    CurrentOutputBadge(color = onContainer.copy(alpha = 0.12f))
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(color = onContainer.copy(alpha = 0.12f), shape = CircleShape)
+                    )
+                }
 
                 Icon(
-                    imageVector = deviceIcon,
+                    imageVector = castDeviceIcon(device.kind),
                     contentDescription = null,
                     tint = onContainer,
                     modifier = Modifier.size(24.dp)
                 )
             }
 
-            // Cuerpo de texto
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = device.name,
@@ -1642,40 +1936,66 @@ private fun CastDeviceRow(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
-
-                val statusText = when {
-                    device.isBluetooth &&
-                        device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED -> stringResource(R.string.presentation_batch_g_cast_status_connected)
-                    device.isBluetooth -> stringResource(R.string.presentation_batch_g_cast_status_available_connect)
-                    device.isSelected && device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED -> stringResource(R.string.presentation_batch_g_cast_status_connected)
-                    device.isSelected && device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING -> stringResource(R.string.presentation_batch_g_cast_status_connecting)
-                    else -> stringResource(R.string.presentation_batch_g_cast_status_available)
-                }
-
-                val statusIcon = if (device.isBluetooth) R.drawable.rounded_bluetooth_24 else R.drawable.rounded_wifi_24
-
-                BadgeChip(
-                    text = statusText,
-                    icon = statusIcon,
-                    contentColor = onContainer
-                )
-            }
-
-            when {
-                device.isBluetooth && device.isSelected -> {
-                    BluetoothMetricIndicator(
-                        device = device,
-                        contentColor = onContainer,
-                        modifier = Modifier.padding(end = 4.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BadgeChip(
+                        text = statusText,
+                        icon = when {
+                            device.isPhone -> null
+                            device.isBluetooth -> R.drawable.rounded_bluetooth_24
+                            else -> R.drawable.rounded_wifi_24
+                        },
+                        contentColor = onContainer
+                    )
+                    Text(
+                        text = device.description ?: castDeviceKindLabel(device),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = onContainer.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
-                device.volumeHandling == MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE && device.isSelected -> {
-                    Text(
-                        text = stringResource(R.string.presentation_batch_h_cast_volume_levels, device.volume, device.volumeMax),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = onContainer,
-                        modifier = Modifier.padding(end = 4.dp)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(end = 4.dp)
+            ) {
+                val batteryPercent = device.batteryPercent
+                when {
+                    device.state == CastRowState.CONNECTING -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = onContainer,
+                            trackColor = onContainer.copy(alpha = 0.2f),
+                            strokeWidth = 2.5.dp,
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+                    device.isBluetooth && batteryPercent != null && device.state == CastRowState.CONNECTED -> {
+                        BluetoothBatteryIndicator(
+                            batteryPercent = batteryPercent,
+                            contentColor = onContainer
+                        )
+                    }
+                    device.isCurrentOutput && device.hasVariableVolume && device.volumeMax > 0 -> {
+                        Text(
+                            text = stringResource(R.string.presentation_batch_h_cast_volume_levels, device.volume, device.volumeMax),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = onContainer
+                        )
+                    }
+                }
+                if (device.isCurrentOutput) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = onContainer,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -1683,49 +2003,58 @@ private fun CastDeviceRow(
     }
 }
 
+/**
+ * The slowly turning scalloped backdrop behind the current output's icon. Only that one row
+ * composes it, and the angle is read while drawing, so the other rows are never recomposed.
+ */
 @Composable
-private fun BluetoothMetricIndicator(
-    device: CastDeviceUi,
+private fun BoxScope.CurrentOutputBadge(color: Color) {
+    val transition = rememberInfiniteTransition(label = "activeDeviceRotation")
+    val rotation = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "deviceRotation"
+    )
+    val scallopShape = remember { RoundedStarShape(sides = 8, curve = 0.10, rotation = 0f) }
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .graphicsLayer {
+                rotationZ = rotation.value
+                scaleX = 1.16f
+                scaleY = 1.16f
+            }
+            .background(color = color, shape = scallopShape)
+    )
+}
+
+@Composable
+private fun BluetoothBatteryIndicator(
+    batteryPercent: Int,
     contentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val batteryPercent = device.batteryPercent
-    val value = batteryPercent ?: buildBluetoothVolumePercent(device)
-
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (batteryPercent != null) {
-            Icon(
-                imageVector = Icons.Rounded.BatteryFull,
-                contentDescription = stringResource(R.string.presentation_batch_g_cast_cd_battery),
-                tint = contentColor,
-                modifier = Modifier.size(14.dp)
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.rounded_volume_up_24),
-                contentDescription = stringResource(R.string.presentation_batch_g_cast_cd_volume_level),
-                tint = contentColor,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-
+        Icon(
+            imageVector = Icons.Rounded.BatteryFull,
+            contentDescription = stringResource(R.string.presentation_batch_g_cast_cd_battery),
+            tint = contentColor,
+            modifier = Modifier.size(14.dp)
+        )
         Text(
-            text = stringResource(R.string.presentation_batch_g_sync_percent, value),
+            text = stringResource(R.string.presentation_batch_g_sync_percent, batteryPercent.coerceIn(0, 100)),
             style = MaterialTheme.typography.labelSmall,
             color = contentColor
         )
     }
-}
-
-private fun buildBluetoothVolumePercent(device: CastDeviceUi): Int {
-    return when {
-        device.volumeMax > 0 -> ((device.volume.toFloat() / device.volumeMax) * 100).roundToInt()
-        else -> device.volume
-    }.coerceIn(0, 100)
 }
 
 @Composable
@@ -1765,7 +2094,8 @@ private fun QuickSettingsRow(
     onWifiClick: () -> Unit,
     bluetoothEnabled: Boolean,
     bluetoothName: String?,
-    onBluetoothClick: () -> Unit
+    onBluetoothClick: () -> Unit,
+    bluetoothNeedsPermission: Boolean = false
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1785,7 +2115,10 @@ private fun QuickSettingsRow(
         )
         QuickSettingTile(
             label = if (bluetoothEnabled && !bluetoothName.isNullOrEmpty()) bluetoothName else stringResource(R.string.presentation_batch_g_cast_bluetooth),
-            subtitle = if (bluetoothEnabled) {
+            subtitle = if (bluetoothNeedsPermission) {
+                // Without the permission the app cannot tell whether Bluetooth is on, so it does not say "Off".
+                stringResource(R.string.presentation_batch_g_cast_bt_needs_permission)
+            } else if (bluetoothEnabled) {
                 if (!bluetoothName.isNullOrEmpty()) stringResource(R.string.presentation_batch_g_cast_bt_connected) else stringResource(R.string.presentation_batch_g_cast_bt_on)
             } else stringResource(R.string.presentation_batch_g_cast_bt_off),
             icon = if (bluetoothEnabled) Icons.Rounded.Bluetooth else Icons.Rounded.BluetoothDisabled,
@@ -1838,7 +2171,7 @@ private fun QuickSettingTile(
             .height(72.dp)
             // Aquí alternamos la forma según el estado
             .clip(if (isActive) activeShape else CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         color = containerColor,
         contentColor = contentColor
     ) {
@@ -2013,30 +2346,28 @@ private fun ScanningIndicator(isActive: Boolean) {
     }
 }
 
+private fun previewPhoneRow(isCurrentOutput: Boolean) = CastDeviceUi(
+    id = CAST_PHONE_DEVICE_ID,
+    name = "This phone",
+    kind = CastDeviceKind.PHONE,
+    state = if (isCurrentOutput) CastRowState.CONNECTED else CastRowState.AVAILABLE,
+    isCurrentOutput = isCurrentOutput
+)
+
+private fun previewPhoneHero(connectionLabel: String) = ActiveDeviceUi(
+    id = CAST_PHONE_DEVICE_ID,
+    title = "This phone",
+    subtitle = "Local playback",
+    isRemote = false,
+    icon = Icons.Rounded.PhoneAndroid,
+    isConnecting = false,
+    volume = 0.4f,
+    volumeRange = 0f..1f,
+    connectionLabel = connectionLabel
+)
+
 @Composable
-@Preview(showBackground = true)
-private fun CastSheetScanningPreview() {
-    val state = CastSheetUiState(
-        wifiRadioOn = true,
-        wifiEnabled = true,
-        wifiSsid = "Home Wi-Fi",
-        isScanning = true,
-        isRefreshing = true,
-        devices = emptyList(),
-        activeDevice = ActiveDeviceUi(
-            id = "phone",
-            title = "This phone",
-            subtitle = "Local playback",
-            isRemote = false,
-            icon = Icons.Rounded.Headphones,
-            isConnecting = false,
-            volume = 0.4f,
-            volumeRange = 0f..1f,
-            connectionLabel = "Playing"
-        ),
-        isBluetoothEnabled = true,
-        bluetoothName = "Headphones"
-    )
+private fun CastSheetPreviewContent(state: CastSheetUiState) {
     CastSheetContent(
         state = state,
         onSelectDevice = {},
@@ -2044,7 +2375,26 @@ private fun CastSheetScanningPreview() {
         onVolumeChange = {},
         onTurnOnWifi = {},
         onOpenBluetoothSettings = {},
-        onRefresh = {}
+        onRefresh = {},
+        onRequestPermission = {},
+        onDismissFailure = {},
+        startWithControls = false
+    )
+}
+
+@Composable
+@Preview(showBackground = true)
+private fun CastSheetScanningPreview() {
+    CastSheetPreviewContent(
+        CastSheetUiState(
+            wifiRadioOn = true,
+            wifiEnabled = true,
+            wifiSsid = "Home Wi-Fi",
+            isSearching = true,
+            devices = listOf(previewPhoneRow(isCurrentOutput = true)),
+            activeDevice = previewPhoneHero("Playing"),
+            isBluetoothEnabled = true
+        )
     )
 }
 
@@ -2055,87 +2405,58 @@ private fun CastSheetDevicesPreview() {
         CastDeviceUi(
             id = "1",
             name = "Living room TV",
-            deviceType = MediaRouter.RouteInfo.DEVICE_TYPE_TV,
-            playbackType = MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE,
-            connectionState = MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING,
-            volumeHandling = MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE,
-            volume = 8,
-            volumeMax = 15,
-            isSelected = false
+            kind = CastDeviceKind.TV,
+            state = CastRowState.CONNECTING,
+            isCurrentOutput = false,
+            description = "Chromecast"
         ),
+        previewPhoneRow(isCurrentOutput = true),
         CastDeviceUi(
             id = "2",
             name = "Pixel Buds Pro",
-            deviceType = MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH_A2DP,
-            playbackType = MediaRouter.RouteInfo.PLAYBACK_TYPE_LOCAL,
-            connectionState = MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED,
-            volumeHandling = MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE,
-            volume = 12,
-            volumeMax = 25,
-            isSelected = true
+            kind = CastDeviceKind.HEADPHONES,
+            state = CastRowState.AVAILABLE,
+            isCurrentOutput = false,
+            isBluetooth = true
+        ),
+        CastDeviceUi(
+            id = "3",
+            name = "Kitchen speaker",
+            kind = CastDeviceKind.SPEAKER,
+            state = CastRowState.FAILED,
+            isCurrentOutput = false
         )
     )
-    val state = CastSheetUiState(
-        wifiRadioOn = true,
-        wifiEnabled = true,
-        wifiSsid = "Office 5G",
-        isScanning = false,
-        isRefreshing = false,
-        devices = devices,
-        activeDevice = ActiveDeviceUi(
-            id = "2",
-            title = "Pixel Buds Pro",
-            subtitle = "Connected via Bluetooth",
-            isRemote = true,
-            icon = Icons.Rounded.Bluetooth,
-            isConnecting = false,
-            volume = 12f,
-            volumeRange = 0f..25f,
-            connectionLabel = "Connected"
-        ),
-        isBluetoothEnabled = true,
-        bluetoothName = "Pixel Buds Pro"
-    )
-    CastSheetContent(
-        state = state,
-        onSelectDevice = {},
-        onDisconnect = {},
-        onVolumeChange = {},
-        onTurnOnWifi = {},
-        onOpenBluetoothSettings = {},
-        onRefresh = {}
+    CastSheetPreviewContent(
+        CastSheetUiState(
+            wifiRadioOn = true,
+            wifiEnabled = true,
+            wifiSsid = "Office 5G",
+            isSearching = false,
+            devices = devices,
+            activeDevice = previewPhoneHero("Playing"),
+            isBluetoothEnabled = true,
+            failure = CastConnectionFailure(
+                routeId = "3",
+                routeName = "Kitchen speaker",
+                reason = CastFailureReason.TIMEOUT
+            )
+        )
     )
 }
 
 @Composable
 @Preview(showBackground = true)
 private fun CastSheetWifiOffPreview() {
-    val state = CastSheetUiState(
-        wifiRadioOn = false,
-        wifiEnabled = false,
-        isScanning = false,
-        isRefreshing = false,
-        devices = emptyList(),
-        activeDevice = ActiveDeviceUi(
-            id = "phone",
-            title = "This phone",
-            subtitle = "Local playback",
-            isRemote = false,
-            icon = Icons.Rounded.Headphones,
-            isConnecting = false,
-            volume = 0.5f,
-            volumeRange = 0f..1f,
-            connectionLabel = "Paused"
-        ),
-        isBluetoothEnabled = false
-    )
-    CastSheetContent(
-        state = state,
-        onSelectDevice = {},
-        onDisconnect = {},
-        onVolumeChange = {},
-        onTurnOnWifi = {},
-        onOpenBluetoothSettings = {},
-        onRefresh = {}
+    CastSheetPreviewContent(
+        CastSheetUiState(
+            wifiRadioOn = false,
+            wifiEnabled = false,
+            isSearching = false,
+            devices = listOf(previewPhoneRow(isCurrentOutput = true)),
+            activeDevice = previewPhoneHero("Paused"),
+            isBluetoothEnabled = false,
+            bluetoothNeedsPermission = true
+        )
     )
 }

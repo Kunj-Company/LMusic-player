@@ -98,11 +98,39 @@ enum class BackupSection(
         description = "Finished Focus rounds, Garden milestones and Taste match history.",
         iconRes = R.drawable.rounded_timer_24,
         sinceVersion = 5
+    ),
+    SONG_LIBRARY(
+        key = "song_library",
+        label = "Streamed Songs",
+        description = "YouTube Music and JioSaavn songs you've played, plus song details so stats and favorites find your songs on a new phone.",
+        iconRes = R.drawable.rounded_library_music_24,
+        sinceVersion = 6
+    ),
+    SKIP_HISTORY(
+        key = "skip_history",
+        label = "Skip History",
+        description = "Songs you skipped early, used for the skip-rate insight and Taste.",
+        iconRes = R.drawable.rounded_skip_next_24,
+        sinceVersion = 6
+    ),
+    STREAMING_SETTINGS(
+        key = "streaming_settings",
+        label = "Streaming Quality",
+        description = "YouTube Music and JioSaavn stream and download quality, and YouTube search suggestions. Sign-ins are never backed up.",
+        iconRes = R.drawable.outline_high_quality_24,
+        sinceVersion = 6
     );
 
     companion object {
         val defaultSelection: Set<BackupSection> = entries.toSet()
 
         fun fromKey(key: String): BackupSection? = entries.find { it.key == key }
+
+        /**
+         * Restore order. SONG_LIBRARY goes first: it re-creates streamed song rows and works out
+         * which local song ids changed, which the stats, favorites, lyrics and playlist sections use.
+         */
+        fun restoreOrder(sections: Collection<BackupSection>): List<BackupSection> =
+            sections.sortedWith(compareBy<BackupSection>({ it != SONG_LIBRARY }, { it.key }))
     }
 }

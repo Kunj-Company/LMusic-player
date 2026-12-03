@@ -1,7 +1,10 @@
 package com.twilighty.lmusic.presentation.jiosaavn.dashboard
 
 import android.content.Intent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twilighty.lmusic.data.jiosaavn.JioSaavnUris
@@ -13,6 +16,8 @@ import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
 fun JioSaavnDashboardScreen(
     onBack: () -> Unit,
     playerViewModel: PlayerViewModel,
+    onOpenSettings: (() -> Unit)? = null,
+    onNavigate: ((String) -> Unit)? = null,
     viewModel: JioSaavnDashboardViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -25,5 +30,9 @@ fun JioSaavnDashboardScreen(
             "a Pro account also gets 320 kbps.",
         onSignIn = { context.startActivity(Intent(context, JioSaavnLoginActivity::class.java)) },
         onBack = onBack,
+        brandColor = Color(0xFF2BC5B4),
+        brandIcon = Icons.Rounded.MusicNote,
+        onOpenSettings = onOpenSettings,
+        onNavigate = onNavigate,
     )
 }

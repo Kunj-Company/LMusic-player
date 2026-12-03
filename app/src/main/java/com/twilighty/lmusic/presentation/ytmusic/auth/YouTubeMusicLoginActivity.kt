@@ -1,12 +1,10 @@
 package com.twilighty.lmusic.presentation.ytmusic.auth
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -70,8 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import com.twilighty.lmusic.data.ytmusic.YouTubeMusicAccountInfo
 import com.twilighty.lmusic.data.ytmusic.YouTubeMusicAuth
-import com.twilighty.lmusic.data.ytmusic.YouTubeMusicClients
 import com.twilighty.lmusic.data.ytmusic.YouTubeMusicRepository
 import com.twilighty.lmusic.data.ytmusic.YouTubeMusicSession
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
@@ -80,6 +80,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import timber.log.Timber
 
 @AndroidEntryPoint
 class YouTubeMusicLoginActivity : ComponentActivity() {
@@ -94,17 +96,33 @@ class YouTubeMusicLoginActivity : ComponentActivity() {
     }
 
     companion object {
-        const val START_URL = "https://music.youtube.com/"
+        /** Google's sign-in page, which hands the session to youtube.com and then music.youtube.com. */
+        const val START_URL =
+            "https://accounts.google.com/ServiceLogin?service=youtube&passive=true" +
+                "&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue" +
+                "%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
+        const val HOME_URL = "https://music.youtube.com/"
+        const val MUSIC_HOST = "music.youtube.com"
+        const val SIGN_IN_INCOMPLETE = "Sign-in didn't complete. Wait for YouTube Music to load, then try again."
+        const val MAX_AUTO_ATTEMPTS = 3
     }
 }
+
+/**
+ * Google refuses sign-in from embedded WebViews, which it spots by the "; wv" and
+ * "Version/x.y" tokens in the WebView user agent. Without them it is mobile Chrome's.
+ */
+internal fun browserUserAgent(webViewUserAgent: String): String =
+    webViewUserAgent
+        .replace("; wv", "")
+        .replace(Regex(""" Version/\d+(\.\d+)*"""), "")
 
 @HiltViewModel
 class YouTubeMusicLoginViewModel @Inject constructor(
     private val repository: YouTubeMusicRepository,
 ) : ViewModel() {
-    fun save(session: YouTubeMusicSession) {
-        repository.saveSession(session)
-    }
+    /** Checks the session with YouTube, then saves it. */
+    suspend fun signIn(session: YouTubeMusicSession): YouTubeMusicAccountInfo = repository.signIn(session)
 }
 
 private data class YouTubeMusicWebUiState(
@@ -130,10 +148,8 @@ private fun YouTubeMusicLoginScreen(
     var webUiState by remember { mutableStateOf(YouTubeMusicWebUiState()) }
     var showExitDialog by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var visitorData by remember { mutableStateOf("") }
-    var dataSyncId by remember { mutableStateOf("") }
-    var poToken by remember { mutableStateOf("") }
-    var accountName by remember { mutableStateOf("") }
+    var hasCookies by remember { mutableStateOf(false) }
+    var autoAttempts by remember { mutableStateOf(0) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -149,38 +165,59 @@ private fun YouTubeMusicLoginScreen(
         }
     }
 
-    fun captureAndSubmit() {
-        if (saving) return
-        CookieManager.getInstance().flush()
-        val cookie = YouTubeMusicAuth.mergeCookies(
-            CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty(),
-            CookieManager.getInstance().getCookie("https://www.youtube.com").orEmpty(),
-            CookieManager.getInstance().getCookie("https://accounts.google.com").orEmpty(),
+    fun musicCookie(): String {
+        val manager = CookieManager.getInstance()
+        manager.flush()
+        // Only music.youtube.com's own cookies: mixing in youtube.com or accounts.google.com
+        // values (last one wins) produced a session YouTube Music did not accept.
+        return YouTubeMusicAuth.mergeCookies(manager.getCookie(YouTubeMusicLoginActivity.HOME_URL).orEmpty())
+    }
+
+    fun submit(cookie: String, page: JSONObject?, auto: Boolean) {
+        val session = YouTubeMusicSession(
+            cookie = cookie,
+            dataSyncId = YouTubeMusicAuth.normalizeDataSyncId(page?.optString("syncId")),
+            poToken = page?.optString("token").orEmpty().takeIf { it.length < 4000 }.orEmpty(),
+            sessionIndex = page?.optString("sessionIndex").orEmpty().filter { it.isDigit() },
         )
-        if (!YouTubeMusicAuth.hasLoginCookie(cookie)) {
-            webUiState = webUiState.copy(lastError = "Sign in on YouTube Music first, then tap Done")
-            scope.launch { snackbarHostState.showSnackbar("Sign in first, then tap Done") }
+        scope.launch {
+            runCatching { viewModel.signIn(session) }
+                .onSuccess { account ->
+                    Toast.makeText(appContext, "Signed in to YouTube Music as ${account.name}", Toast.LENGTH_SHORT).show()
+                    onClose()
+                }
+                .onFailure { error ->
+                    Timber.w(error, "YouTube Music sign-in check failed")
+                    saving = false
+                    webUiState = webUiState.copy(lastError = YouTubeMusicLoginActivity.SIGN_IN_INCOMPLETE)
+                    if (!auto) snackbarHostState.showSnackbar(YouTubeMusicLoginActivity.SIGN_IN_INCOMPLETE)
+                }
+        }
+    }
+
+    fun captureAndSubmit(auto: Boolean = false) {
+        if (saving) return
+        val cookie = musicCookie()
+        hasCookies = YouTubeMusicAuth.hasLoginCookie(cookie)
+        if (!hasCookies) {
+            if (!auto) {
+                val message = "Sign in with your Google account first. LMusic connects once YouTube Music opens."
+                webUiState = webUiState.copy(lastError = message)
+                scope.launch { snackbarHostState.showSnackbar(message) }
+            }
             return
         }
         saving = true
-        runCatching {
-            viewModel.save(
-                YouTubeMusicSession(
-                    cookie = cookie,
-                    visitorData = visitorData,
-                    dataSyncId = dataSyncId,
-                    poToken = poToken,
-                    accountName = accountName.ifBlank { webView?.title.orEmpty() },
-                )
-            )
-        }.onSuccess {
-            Toast.makeText(appContext, "YouTube Music connected", Toast.LENGTH_SHORT).show()
-            onClose()
-        }.onFailure { error ->
-            saving = false
-            val message = error.message ?: "Could not save the YouTube Music session"
-            webUiState = webUiState.copy(lastError = message)
-            scope.launch { snackbarHostState.showSnackbar(message) }
+        val view = webView
+        val onMusicPage = view?.url?.let { Uri.parse(it).host } == YouTubeMusicLoginActivity.MUSIC_HOST
+        if (view == null || !onMusicPage) {
+            submit(cookie, null, auto)
+            return
+        }
+        // DATASYNC_ID and SESSION_INDEX only exist in YouTube Music's page config.
+        view.evaluateJavascript(CAPTURE_SCRIPT) { result ->
+            val page = runCatching { JSONObject(result) }.getOrNull()
+            submit(cookie, page, auto)
         }
     }
 
@@ -190,7 +227,7 @@ private fun YouTubeMusicLoginScreen(
             title = { Text("Leave YouTube Music login?", fontFamily = GoogleSansRounded) },
             text = {
                 Text(
-                    "Your session is only saved after you tap Done.",
+                    "You are not signed in to YouTube Music in LMusic yet.",
                     fontFamily = GoogleSansRounded
                 )
             },
@@ -283,7 +320,7 @@ private fun YouTubeMusicLoginScreen(
                     }
                     FilledIconButton(
                         modifier = Modifier.padding(start = 8.dp),
-                        onClick = { webView?.loadUrl(YouTubeMusicLoginActivity.START_URL) },
+                        onClick = { webView?.loadUrl(YouTubeMusicLoginActivity.HOME_URL) },
                         enabled = !saving,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -294,11 +331,15 @@ private fun YouTubeMusicLoginScreen(
                     }
                 },
                 floatingActionButton = {
+                    // Fallback for when the automatic check did not run; it stays muted until
+                    // the YouTube Music cookies exist and explains why when tapped early.
                     SmallExtendedFloatingActionButton(
-                        onClick = ::captureAndSubmit,
+                        onClick = { captureAndSubmit(auto = false) },
                         shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        containerColor = if (hasCookies) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (hasCookies) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     ) {
                         if (saving) {
                             CircularProgressIndicator(
@@ -340,7 +381,11 @@ private fun YouTubeMusicLoginScreen(
                 )
             ) {
                 Text(
-                    text = "Sign in with your Google account, then tap Done. LMusic only stores the YouTube Music session on this device.",
+                    text = if (hasCookies) {
+                        "Signed in. LMusic connects as soon as YouTube Music has loaded; tap Done if it doesn't. The session is only stored on this device."
+                    } else {
+                        "Sign in with your Google account. LMusic connects on its own once YouTube Music opens, and only stores the session on this device."
+                    },
                     modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = GoogleSansRounded,
@@ -398,7 +443,7 @@ private fun YouTubeMusicLoginScreen(
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                userAgentString = YouTubeMusicClients.WEB_USER_AGENT
+                                userAgentString = browserUserAgent(WebSettings.getDefaultUserAgent(context))
                                 useWideViewPort = true
                                 loadWithOverviewMode = true
                                 setSupportZoom(true)
@@ -412,28 +457,10 @@ private fun YouTubeMusicLoginScreen(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 settings.safeBrowsingEnabled = true
                             }
-                            val mainHandler = Handler(Looper.getMainLooper())
-                            addJavascriptInterface(object {
-                                @JavascriptInterface
-                                fun onVisitorData(value: String?) {
-                                    if (!value.isNullOrBlank()) mainHandler.post { visitorData = value }
-                                }
-
-                                @JavascriptInterface
-                                fun onDataSyncId(value: String?) {
-                                    if (!value.isNullOrBlank()) mainHandler.post { dataSyncId = value }
-                                }
-
-                                @JavascriptInterface
-                                fun onPoToken(value: String?) {
-                                    if (!value.isNullOrBlank()) mainHandler.post { poToken = value }
-                                }
-
-                                @JavascriptInterface
-                                fun onAccountName(value: String?) {
-                                    if (!value.isNullOrBlank()) mainHandler.post { accountName = value }
-                                }
-                            }, "Android")
+                            // Google also rejects sign-in when WebView sends X-Requested-With: <package>.
+                            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+                            }
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     webUiState = webUiState.copy(
@@ -451,7 +478,15 @@ private fun YouTubeMusicLoginScreen(
                                         canGoBack = view.canGoBack(),
                                         canGoForward = view.canGoForward()
                                     )
-                                    view.evaluateJavascript(CAPTURE_SCRIPT, null)
+                                    val cookie = musicCookie()
+                                    hasCookies = YouTubeMusicAuth.hasLoginCookie(cookie)
+                                    val onMusic = url?.let { Uri.parse(it).host } == YouTubeMusicLoginActivity.MUSIC_HOST
+                                    if (onMusic && hasCookies && !saving &&
+                                        autoAttempts < YouTubeMusicLoginActivity.MAX_AUTO_ATTEMPTS
+                                    ) {
+                                        autoAttempts++
+                                        captureAndSubmit(auto = true)
+                                    }
                                 }
 
                                 override fun onReceivedError(
@@ -493,33 +528,22 @@ private fun YouTubeMusicLoginScreen(
     }
 }
 
+/** Returns YouTube Music's page config values as an object (evaluateJavascript hands back its JSON). */
 private const val CAPTURE_SCRIPT = """
 (function(){
+  var out = { syncId: '', sessionIndex: '', token: '' };
   try {
-    var visitor = '';
-    var syncId = '';
-    var token = '';
-    var name = '';
-    if (window.ytcfg && window.ytcfg.get) {
-      visitor = window.ytcfg.get('VISITOR_DATA') || '';
-      syncId = window.ytcfg.get('DATASYNC_ID') || window.ytcfg.get('DELEGATED_SESSION_ID') || '';
-      token = window.ytcfg.get('PO_TOKEN') || window.ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS') || '';
-      name = window.ytcfg.get('LOGGED_IN_USER_NAME') || window.ytcfg.get('USER_NAME') || '';
-    }
-    var cfg = window.yt && window.yt.config_ ? window.yt.config_ : {};
-    visitor = visitor || cfg.VISITOR_DATA || '';
-    syncId = syncId || cfg.DATASYNC_ID || '';
-    if (!token) {
-      var scripts = document.querySelectorAll('script');
-      for (var i = 0; i < scripts.length; i++) {
-        var match = (scripts[i].textContent || '').match(/"PO_TOKEN":"([^"]+)"/);
-        if (match) { token = match[1]; break; }
-      }
-    }
-    if (visitor) Android.onVisitorData(String(visitor));
-    if (syncId) Android.onDataSyncId(String(syncId));
-    if (token && typeof token === 'string' && token.length < 4000) Android.onPoToken(String(token));
-    if (name) Android.onAccountName(String(name));
+    var get = function(key) {
+      if (window.ytcfg && window.ytcfg.get) { var v = window.ytcfg.get(key); if (v !== undefined && v !== null) return v; }
+      var cfg = window.yt && window.yt.config_ ? window.yt.config_ : {};
+      return cfg[key];
+    };
+    out.syncId = String(get('DATASYNC_ID') || get('DELEGATED_SESSION_ID') || '');
+    var index = get('SESSION_INDEX');
+    out.sessionIndex = (index === undefined || index === null) ? '' : String(index);
+    var token = get('PO_TOKEN');
+    if (typeof token === 'string') out.token = token;
   } catch (e) {}
+  return out;
 })()
 """

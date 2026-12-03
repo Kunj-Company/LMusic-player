@@ -34,6 +34,10 @@ data class YouTubeMusicSession(
     val poToken: String = "",
     val accountName: String = "",
     val accountEmail: String = "",
+    val accountHandle: String = "",
+    val accountPhotoUrl: String = "",
+    /** ytcfg SESSION_INDEX, sent as X-Goog-AuthUser; blank means "0". */
+    val sessionIndex: String = "",
 ) {
     val isLoggedIn: Boolean
         get() = YouTubeMusicAuth.hasLoginCookie(cookie)
@@ -45,11 +49,12 @@ data class YouTubeMusicTrack(
     override val artist: String = "",
     val album: String = "",
     override val thumbnailUrl: String? = null,
-    val durationMs: Long = 0L,
+    override val durationMs: Long = 0L,
     /** Browse ids for the artist (UC…) and album (MPREb_…) pages, when YouTube links them. */
     val artistId: String? = null,
     val albumId: String? = null,
 ) : StreamingTrack {
+    override val albumName: String get() = album
     override val key: String get() = videoId
 }
 
@@ -64,6 +69,8 @@ data class YouTubeMusicPlaylist(
 ) : StreamingCollection {
     override val key: String get() = playlistId
     override val importable: Boolean get() = kind != YouTubeMusicItemKind.ARTIST
+    override val isArtist: Boolean get() = kind == YouTubeMusicItemKind.ARTIST
+    override val isAlbum: Boolean get() = kind == YouTubeMusicItemKind.ALBUM
 }
 
 /** Songs YouTube picks after a seed song, the token for the next batch, and its lyrics page. */

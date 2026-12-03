@@ -7,8 +7,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import com.twilighty.lmusic.data.jiosaavn.JioSaavnRepository
@@ -17,7 +19,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
@@ -57,6 +61,33 @@ class YouTubeMusicCache @Inject constructor(
         return DataSource.Factory {
             RoutingDataSource(upstream.createDataSource(), cached.createDataSource()) { uri -> cacheKey(uri) != null }
         }
+    }
+
+    /**
+     * Reads the first [bytes] of a stream (its proxy URL) into the cache, so the player
+     * starts from the cache instead of waiting on the network while the old song keeps
+     * playing. Gives up after [timeoutMs]; the player then reads the rest itself.
+     */
+    suspend fun precacheStart(uri: Uri, bytes: Long, timeoutMs: Long): Boolean {
+        val key = cacheKey(uri) ?: return false
+        if (uri.scheme != "http") return false
+        val dataSource = CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(context))
+            .setCacheKeyFactory { key }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .createDataSource()
+        val spec = DataSpec.Builder().setUri(uri).setPosition(0).setLength(bytes).setKey(key).build()
+        val writer = CacheWriter(dataSource, spec, null, null)
+        val work = scope.async {
+            runCatching { writer.cache() }
+                .onFailure { Timber.d(it, "Could not pre-cache the start of %s", key) }
+                .isSuccess
+        }
+        val done = withTimeoutOrNull(timeoutMs) { work.await() }
+        // A read in progress ends on its own; the player reads past the cache meanwhile.
+        if (done == null) writer.cancel()
+        return done == true
     }
 
     /** Different qualities are different files, so each gets its own entry. */

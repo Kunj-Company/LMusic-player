@@ -127,6 +127,7 @@ class CastStateHolder @Inject constructor(
     
     fun setRemotePlaybackActive(active: Boolean) {
         _isRemotePlaybackActive.value = active
+        if (active) _connectionFailure.value = null
     }
     
     fun setCastConnecting(connecting: Boolean) {
@@ -222,47 +223,117 @@ class CastStateHolder @Inject constructor(
 
     private val _isRefreshingRoutes = MutableStateFlow(false)
     val isRefreshingRoutes: StateFlow<Boolean> = _isRefreshingRoutes.asStateFlow()
-    
-    // Coroutine scope for delays (injected via initialize or use GlobalScope helper if Singleton? 
-    // Ideally we should have a scope. Since it is Singleton, we can use a custom scope or suspend functions.)
-    // But refreshRoutes was launched in ViewModel.
-    // We will make refreshRoutes suspend.
+
+    // Last failed connection attempt, shown by the Connect device sheet.
+    private val _connectionFailure = MutableStateFlow<CastConnectionFailure?>(null)
+    val connectionFailure: StateFlow<CastConnectionFailure?> = _connectionFailure.asStateFlow()
+
+    // The route the user last asked for, so a failure can name it even after the router drops it.
+    private var lastRequestedRouteId: String? = null
+    private var lastRequestedRouteName: String? = null
+
+    /**
+     * Records why the last connection attempt failed. [statusCode] is the Cast SDK code when the
+     * SDK reported the failure; [fallbackReason] is used when LMusic itself gave up.
+     */
+    fun reportConnectionFailure(
+        statusCode: Int? = null,
+        fallbackReason: CastFailureReason = CastFailureReason.UNKNOWN
+    ) {
+        val reason = if (statusCode != null) {
+            castFailureReasonForStatus(statusCode) ?: return
+        } else {
+            fallbackReason
+        }
+        _connectionFailure.value = CastConnectionFailure(
+            routeId = lastRequestedRouteId,
+            routeName = lastRequestedRouteName,
+            reason = reason,
+            statusCode = statusCode
+        )
+    }
+
+    fun clearConnectionFailure() {
+        _connectionFailure.value = null
+    }
 
     private var refreshRoutesJob: kotlinx.coroutines.Job? = null
+    private var refreshGeneration = 0
 
+    // True while the Connect device sheet is on screen. Discovery is only requested then: the
+    // callback stays registered the rest of the time so route and volume changes still arrive,
+    // but it does not ask the system to look for devices.
+    private var discoveryRequested = false
+    private var callbackRegistered = false
+
+    private fun registerCallback(flags: Int) {
+        mediaRouter.removeCallback(mediaRouterCallback)
+        mediaRouter.addCallback(buildCastRouteSelector(), mediaRouterCallback, flags)
+        callbackRegistered = true
+    }
+
+    private fun idleCallbackFlags(): Int {
+        return if (discoveryRequested) MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY else 0
+    }
+
+    /**
+     * Scans actively for [ACTIVE_SCAN_MS], then falls back to plain discovery while the sheet is
+     * open, or to no discovery at all when it is closed.
+     */
     fun refreshRoutes(scope: kotlinx.coroutines.CoroutineScope) {
         refreshRoutesJob?.cancel()
+        val generation = ++refreshGeneration
         refreshRoutesJob = scope.launch {
             _isRefreshingRoutes.value = true
-            mediaRouter.removeCallback(mediaRouterCallback)
-            val mediaRouteSelector = buildCastRouteSelector()
-            mediaRouter.addCallback(
-                mediaRouteSelector,
-                mediaRouterCallback,
-                MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY or MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
-            )
-            updateRoutes()
-            syncSelectedRouteFromRouter(mediaRouter)
+            try {
+                registerCallback(
+                    MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY or MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
+                )
+                updateRoutes()
+                syncSelectedRouteFromRouter(mediaRouter)
 
-            kotlinx.coroutines.delay(1800)
-
-            mediaRouter.removeCallback(mediaRouterCallback)
-            mediaRouter.addCallback(mediaRouteSelector, mediaRouterCallback, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
-            updateRoutes()
-            syncSelectedRouteFromRouter(mediaRouter)
-            _isRefreshingRoutes.value = false
+                kotlinx.coroutines.delay(ACTIVE_SCAN_MS)
+            } finally {
+                // A newer scan (or endDiscovery) owns the callback and the flag once it has started.
+                if (generation == refreshGeneration) {
+                    registerCallback(idleCallbackFlags())
+                    updateRoutes()
+                    syncSelectedRouteFromRouter(mediaRouter)
+                    _isRefreshingRoutes.value = false
+                }
+            }
         }
     }
 
+    /** Called once by the player view model: listens for route changes without discovering. */
     fun startDiscovery() {
-        val mediaRouteSelector = buildCastRouteSelector()
-        mediaRouter.addCallback(mediaRouteSelector, mediaRouterCallback, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
+        registerCallback(idleCallbackFlags())
         updateRoutes()
         syncSelectedRouteFromRouter(mediaRouter)
     }
 
+    /** The Connect device sheet is on screen: look for devices. */
+    fun beginDiscovery(scope: kotlinx.coroutines.CoroutineScope) {
+        discoveryRequested = true
+        refreshRoutes(scope)
+    }
+
+    /** The sheet is gone: stop looking for devices, keep listening to the routes already known. */
+    fun endDiscovery() {
+        discoveryRequested = false
+        refreshGeneration++
+        refreshRoutesJob?.cancel()
+        refreshRoutesJob = null
+        _isRefreshingRoutes.value = false
+        if (callbackRegistered) {
+            registerCallback(0)
+        }
+    }
+
     private fun updateRoutes() {
-        _castRoutes.value = mediaRouter.routes.filter { it.isCastRoute() }.distinctBy { it.id }
+        _castRoutes.value = mediaRouter.routes
+            .filter { it.isCastRoute() && (it.isEnabled || it.isSelected) }
+            .distinctBy { it.id }
     }
 
     private fun syncSelectedRouteFromRouter(router: MediaRouter) {
@@ -272,6 +343,11 @@ class CastStateHolder @Inject constructor(
     }
 
     fun selectRoute(route: MediaRouter.RouteInfo) {
+        if (!route.isDefault) {
+            lastRequestedRouteId = route.id
+            lastRequestedRouteName = route.name
+        }
+        _connectionFailure.value = null
         mediaRouter.selectRoute(route)
     }
 
@@ -287,13 +363,16 @@ class CastStateHolder @Inject constructor(
     }
     
     fun onCleared() {
+        discoveryRequested = false
+        refreshGeneration++
         refreshRoutesJob?.cancel()
+        refreshRoutesJob = null
+        _isRefreshingRoutes.value = false
         mediaRouter.removeCallback(mediaRouterCallback)
+        callbackRegistered = false
     }
 
-    init {
-        // Initial setup? No, we wait for refresh or explicit usage?
-        // ViewModel initialized it.
-        // We can attach callback passively? No, battery drain.
+    private companion object {
+        const val ACTIVE_SCAN_MS = 8_000L
     }
 }

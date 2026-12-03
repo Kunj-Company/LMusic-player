@@ -35,8 +35,39 @@ data class BluetoothAudioDeviceState(
     val name: String,
     val address: String? = null,
     val isConnected: Boolean = false,
-    val batteryPercent: Int? = null
+    val batteryPercent: Int? = null,
+    val kind: BluetoothAudioDeviceKind = BluetoothAudioDeviceKind.UNKNOWN
 )
+
+/** What a Bluetooth audio device is, as far as its Bluetooth class says. */
+enum class BluetoothAudioDeviceKind { HEADPHONES, SPEAKER, TV, CAR, WATCH, UNKNOWN }
+
+/**
+ * Maps a Bluetooth class (`BluetoothClass.majorDeviceClass` / `deviceClass`) to a kind. Plain
+ * Kotlin so it can be unit tested.
+ */
+fun bluetoothAudioDeviceKind(majorDeviceClass: Int, deviceClass: Int): BluetoothAudioDeviceKind {
+    if (majorDeviceClass == BluetoothClass.Device.Major.WEARABLE) {
+        return if (deviceClass == BluetoothClass.Device.WEARABLE_WRIST_WATCH) {
+            BluetoothAudioDeviceKind.WATCH
+        } else {
+            BluetoothAudioDeviceKind.UNKNOWN
+        }
+    }
+    return when (deviceClass) {
+        BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES,
+        BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
+        BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE -> BluetoothAudioDeviceKind.HEADPHONES
+        BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER,
+        BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO,
+        BluetoothClass.Device.AUDIO_VIDEO_HIFI_AUDIO -> BluetoothAudioDeviceKind.SPEAKER
+        BluetoothClass.Device.AUDIO_VIDEO_VIDEO_DISPLAY_AND_LOUDSPEAKER,
+        BluetoothClass.Device.AUDIO_VIDEO_VIDEO_MONITOR,
+        BluetoothClass.Device.AUDIO_VIDEO_SET_TOP_BOX -> BluetoothAudioDeviceKind.TV
+        BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO -> BluetoothAudioDeviceKind.CAR
+        else -> BluetoothAudioDeviceKind.UNKNOWN
+    }
+}
 
 /**
  * Manages WiFi and Bluetooth connectivity state.
@@ -76,6 +107,10 @@ class ConnectivityStateHolder @Inject constructor(
 
     private val _bluetoothAudioDevices = MutableStateFlow<List<String>>(emptyList())
     val bluetoothAudioDevices: StateFlow<List<String>> = _bluetoothAudioDevices.asStateFlow()
+
+    // True while a Bluetooth scan started by the Connect device sheet is running.
+    private val _isBluetoothDiscovering = MutableStateFlow(false)
+    val isBluetoothDiscovering: StateFlow<Boolean> = _isBluetoothDiscovering.asStateFlow()
     
     // Offline Barrier Event
     // Event to signal that playback was blocked due to offline status
@@ -118,6 +153,9 @@ class ConnectivityStateHolder @Inject constructor(
 
     private var isInitialized = false
     private val discoveredBluetoothAudioDevices = linkedMapOf<String, BluetoothAudioDeviceState>()
+    // Devices that answered the scan in progress. Ones that did not are dropped when it ends,
+    // rather than clearing the list up front and making every row vanish and come back.
+    private val bluetoothDevicesSeenThisScan = mutableSetOf<String>()
 
     /**
      * Initialize connectivity monitoring. Should be called once from ViewModel.
@@ -205,6 +243,8 @@ class ConnectivityStateHolder @Inject constructor(
                         if (_isBluetoothEnabled.value) {
                             updateAudioDevices()
                         } else {
+                            _isBluetoothDiscovering.value = false
+                            bluetoothDevicesSeenThisScan.clear()
                             discoveredBluetoothAudioDevices.clear()
                             _bluetoothAudioDeviceStates.value = emptyList()
                             _bluetoothAudioDevices.value = emptyList()
@@ -214,12 +254,29 @@ class ConnectivityStateHolder @Inject constructor(
                     BluetoothDevice.ACTION_BOND_STATE_CHANGED,
                     BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
                     BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> updateAudioDevices()
+                    BluetoothAdapter.ACTION_DISCOVERY_STARTED -> {
+                        bluetoothDevicesSeenThisScan.clear()
+                        _isBluetoothDiscovering.value = true
+                    }
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        val wasScanning = _isBluetoothDiscovering.value
+                        _isBluetoothDiscovering.value = false
+                        // Only a scan that ran to the end says which devices are gone. One that
+                        // was cut short (sheet closed) keeps what it had.
+                        if (wasScanning && !bluetoothScanCancelled) {
+                            discoveredBluetoothAudioDevices.keys.retainAll(bluetoothDevicesSeenThisScan)
+                            updateAudioDevices()
+                        }
+                        bluetoothScanCancelled = false
+                    }
                     BluetoothDevice.ACTION_FOUND -> {
                         extractBluetoothDevice(intent)
                             ?.takeIf { it.isAudioOutputCandidate() }
                             ?.toBluetoothAudioDeviceState(isConnected = false)
                             ?.let { deviceState ->
-                                discoveredBluetoothAudioDevices[deviceState.uniqueKey()] = deviceState
+                                val key = deviceState.uniqueKey()
+                                bluetoothDevicesSeenThisScan.add(key)
+                                discoveredBluetoothAudioDevices[key] = deviceState
                                 updateAudioDevices()
                             }
                     }
@@ -233,6 +290,8 @@ class ConnectivityStateHolder @Inject constructor(
                 addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothDevice.ACTION_FOUND)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             }
         )
 
@@ -258,8 +317,9 @@ class ConnectivityStateHolder @Inject constructor(
         _wifiName.value = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R && hasFineLocationPermission()) {
             readConnectedWifiSsid()
         } else {
-            // On Android 12+ we intentionally avoid SSID reads so the cast flow does not look like location usage.
-            "WiFi Connected"
+            // On Android 12+ we intentionally avoid SSID reads so the cast flow does not look like
+            // location usage. No name: the sheet shows its own translated "Wi-Fi" label.
+            null
         }
     }
 
@@ -277,6 +337,8 @@ class ConnectivityStateHolder @Inject constructor(
     private fun updateAudioDevices() {
         updateBluetoothEnabledState()
         if (!_isBluetoothEnabled.value) {
+            _isBluetoothDiscovering.value = false
+            bluetoothDevicesSeenThisScan.clear()
             discoveredBluetoothAudioDevices.clear()
             _bluetoothAudioDeviceStates.value = emptyList()
             _bluetoothAudioDevices.value = emptyList()
@@ -361,17 +423,31 @@ class ConnectivityStateHolder @Inject constructor(
         return connectedDevices.values.toList()
     }
 
+    private var bluetoothScanCancelled = false
+
     private fun refreshBluetoothAudioDevices() {
-        discoveredBluetoothAudioDevices.clear()
         updateAudioDevices()
 
         val adapter = bluetoothAdapter ?: return
         if (!canStartBluetoothDiscovery()) return
 
+        // A scan that is already running keeps going; restarting it would only reset its results.
+        if (isBluetoothDiscoveryActive(adapter)) return
+        bluetoothScanCancelled = false
+        startBluetoothDiscovery(adapter)
+    }
+
+    /**
+     * Stops a Bluetooth scan started by [refreshLocalConnectionInfo]. Called when the Connect
+     * device sheet closes, so the radio is not left scanning for nothing.
+     */
+    fun stopBluetoothDiscovery() {
+        val adapter = bluetoothAdapter ?: return
         if (isBluetoothDiscoveryActive(adapter)) {
+            bluetoothScanCancelled = true
             cancelBluetoothDiscovery(adapter)
         }
-        startBluetoothDiscovery(adapter)
+        _isBluetoothDiscovering.value = false
     }
 
     private fun sanitizeBluetoothAudioDeviceState(
@@ -452,7 +528,8 @@ class ConnectivityStateHolder @Inject constructor(
             name = if (name.isNotBlank()) name else other.name,
             address = address ?: other.address,
             isConnected = isConnected || other.isConnected,
-            batteryPercent = batteryPercent ?: other.batteryPercent
+            batteryPercent = batteryPercent ?: other.batteryPercent,
+            kind = if (kind != BluetoothAudioDeviceKind.UNKNOWN) kind else other.kind
         )
     }
 
@@ -473,7 +550,10 @@ class ConnectivityStateHolder @Inject constructor(
             address = safeBluetoothCall("") { address?.trim().orEmpty() }
                 .takeIf { it.isNotEmpty() },
             isConnected = isConnected,
-            batteryPercent = resolveBatteryPercent(this)
+            batteryPercent = resolveBatteryPercent(this),
+            kind = safeBluetoothCall<BluetoothClass?>(null) { bluetoothClass }
+                ?.let { bluetoothAudioDeviceKind(it.majorDeviceClass, it.deviceClass) }
+                ?: BluetoothAudioDeviceKind.UNKNOWN
         )
     }
 
@@ -584,6 +664,8 @@ class ConnectivityStateHolder @Inject constructor(
             }
         }
         discoveredBluetoothAudioDevices.clear()
+        bluetoothDevicesSeenThisScan.clear()
+        _isBluetoothDiscovering.value = false
         _bluetoothAudioDeviceStates.value = emptyList()
         _bluetoothAudioDevices.value = emptyList()
         isInitialized = false
