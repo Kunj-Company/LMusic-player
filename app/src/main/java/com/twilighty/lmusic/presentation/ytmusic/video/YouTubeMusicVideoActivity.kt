@@ -110,6 +110,9 @@ class YouTubeMusicVideoActivity : ComponentActivity() {
     private var videoAspect = Rational(16, 9)
     private var songId = ""
     private var musicController: MediaController? = null
+    /** The music player was playing when the video took over: resume it when the video closes. */
+    private var resumeMusicOnClose = false
+    private var handedBack = false
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -129,10 +132,12 @@ class YouTubeMusicVideoActivity : ComponentActivity() {
         }
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         songId = YouTubeMusicUris.songId(videoId).toString()
+        resumeMusicOnClose = savedInstanceState?.getBoolean(STATE_RESUME_MUSIC) ?: false
         if (savedInstanceState == null) setFullScreen(true)
         hideSystemBars()
 
-        // Taking audio focus pauses the music player while the video plays.
+        // The video takes audio focus. The music is paused explicitly first (see below): a
+        // focus loss alone stops it for good, and nothing would resume it after the video.
         val exoPlayer = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
@@ -189,13 +194,16 @@ class YouTubeMusicVideoActivity : ComponentActivity() {
             val controller = async { connectMusicController() }
             runCatching { repository.resolveVideo(videoId) }
                 .onSuccess { video ->
-                    // Same song already playing as audio: continue from there and pause it.
-                    val startAt = controller.await()
+                    // Music playing: pause it for the video and remember to resume it on close.
+                    // Same song: the video also continues from the song's position.
+                    val music = controller.await()
+                    if (music != null && music.playWhenReady) {
+                        resumeMusicOnClose = true
+                        music.pause()
+                    }
+                    val startAt = music
                         ?.takeIf { it.currentMediaItem?.mediaId == songId }
-                        ?.let { music ->
-                            music.pause()
-                            music.currentPosition
-                        } ?: 0L
+                        ?.currentPosition ?: 0L
                     // googlevideo checks the User-Agent of the client that asked for the stream.
                     val dataSource = DefaultHttpDataSource.Factory().setUserAgent(video.userAgent)
                     exoPlayer.setMediaSource(
@@ -239,14 +247,40 @@ class YouTubeMusicVideoActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) player?.pause()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_RESUME_MUSIC, resumeMusicOnClose)
+    }
+
+    // Hand back while the screen is still in front, so the music service may start playing.
+    override fun finish() {
+        handBackToMusic()
+        super.finish()
+    }
+
+    /**
+     * Closing the video: the song continues where the video stopped, and music that was
+     * playing before the video plays again. Runs once.
+     */
+    private fun handBackToMusic() {
+        if (handedBack) return
+        handedBack = true
+        val music = musicController ?: return
+        val position = player?.currentPosition
+        player?.pause()
+        // Not if the user already started the music again meanwhile.
+        if (!music.playWhenReady) {
+            if (position != null && music.currentMediaItem?.mediaId == songId) music.seekTo(position)
+            if (resumeMusicOnClose) music.play()
+        }
+        resumeMusicOnClose = false
+    }
+
     override fun onDestroy() {
         if (player != null) unregisterReceiver(pipActionReceiver)
-        val position = player?.currentPosition
-        // Hand the spot back so the song continues where the video stopped.
-        musicController?.let { music ->
-            if (isFinishing && position != null && music.currentMediaItem?.mediaId == songId) music.seekTo(position)
-            music.release()
-        }
+        // Swiped away or closed without finish(): still hand back.
+        if (isFinishing) handBackToMusic()
+        musicController?.release()
         musicController = null
         player?.release()
         player = null
@@ -357,6 +391,7 @@ class YouTubeMusicVideoActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_VIDEO_ID = "video_id"
         private const val EXTRA_TITLE = "title"
+        private const val STATE_RESUME_MUSIC = "resume_music_on_close"
         private const val ACTION_TOGGLE_PLAYBACK = "com.twilighty.lmusic.ytmusic.VIDEO_TOGGLE_PLAYBACK"
 
         fun intent(context: Context, videoId: String, title: String): Intent =

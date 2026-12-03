@@ -25,6 +25,9 @@ class YouTubeMusicStreamProxy @Inject constructor(
     override val cacheExpirationMs = 5L * 60 * 1000
     // googlevideo stalls whole-file requests that carry no Range header.
     override val alwaysRequestRange = true
+    // googlevideo throttles ranges past about 10 MB to roughly playback speed, which made
+    // long songs slow to start. Bounded 8 MB pieces are served at full speed.
+    override val upstreamChunkBytes: Long = 8L * 1024 * 1024
     override val proxyTag = "YouTubeMusicStreamProxy"
     override val routePath = "/ytmusic/{videoId}"
     override val routeParamName = "videoId"
@@ -44,6 +47,9 @@ class YouTubeMusicStreamProxy @Inject constructor(
 
     override fun extractIdFromUri(uri: Uri): String? =
         YouTubeMusicUris.videoIdFrom(uri.toString())
+
+    // A quality change must not reuse a URL resolved at the old quality.
+    override fun cacheVariant(): String = repository.streamQuality.value.name
 
     // googlevideo checks the User-Agent of the client that asked for the URL.
     override fun decorateUpstreamRequest(id: String, url: String, builder: Request.Builder) {
@@ -81,10 +87,18 @@ class YouTubeMusicStreamProxy @Inject constructor(
 
     fun resolveYouTubeMusicUri(uriString: String): String? = resolveUri(uriString)
 
-    suspend fun warmUpStreamUrl(uriString: String) {
-        val videoId = YouTubeMusicUris.videoIdFrom(uriString) ?: return
+    /** Resolves the song's stream ahead of playback. Returns whether a stream URL was found. */
+    suspend fun warmUpStreamUrl(uriString: String): Boolean {
+        val videoId = YouTubeMusicUris.videoIdFrom(uriString) ?: return false
         library.saveIfQueued(videoId)
-        runCatching { getOrFetchStreamUrl(videoId) }
-        runCatching { library.fillDuration(videoId, repository.resolveStream(videoId).durationMs) }
+        val found = runCatching { getOrFetchStreamUrl(videoId) }.getOrNull() != null
+        if (found) runCatching { library.fillDuration(videoId, repository.resolveStream(videoId).durationMs) }
+        return found
+    }
+
+    /** Whether a stream URL can be found for a `ytmusic://` URI (cached after the first lookup). */
+    suspend fun hasStream(uriString: String): Boolean {
+        val videoId = YouTubeMusicUris.videoIdFrom(uriString) ?: return false
+        return runCatching { getOrFetchStreamUrl(videoId) }.getOrNull() != null
     }
 }
