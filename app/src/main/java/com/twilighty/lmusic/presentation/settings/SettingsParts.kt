@@ -24,12 +24,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import com.twilighty.lmusic.presentation.components.verticalScrollIfOverflowing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.rounded.Check
@@ -539,7 +538,7 @@ fun <T> SettingsChoiceRow(
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .heightIn(max = 400.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScrollIfOverflowing(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     options.forEach { (key, label) ->
@@ -764,15 +763,3 @@ fun SettingsConfirmDialog(
 // ---------------------------------------------------------------------------------------------
 // Placeholder (stub pages only)
 // ---------------------------------------------------------------------------------------------
-
-/** What a page shows until its rows are moved in. Page files delete this call. */
-@Composable
-fun SettingsPagePlaceholder(ctx: SettingsPageContext) {
-    SettingsNote(
-        text = stringResource(
-            R.string.settings2_page_placeholder,
-            stringResource(ctx.page.titleRes)
-        ),
-        modifier = Modifier.padding(top = 8.dp)
-    )
-}
