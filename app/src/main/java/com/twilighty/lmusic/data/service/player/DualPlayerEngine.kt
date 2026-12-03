@@ -89,7 +89,8 @@ class DualPlayerEngine @Inject constructor(
     private val jioSaavnStreamProxy: com.twilighty.lmusic.data.jiosaavn.JioSaavnStreamProxy,
     private val gdriveStreamProxy: com.twilighty.lmusic.data.gdrive.GDriveStreamProxy,
     private val telegramCacheManager: com.twilighty.lmusic.data.telegram.TelegramCacheManager,
-    private val connectivityStateHolder: com.twilighty.lmusic.presentation.viewmodel.ConnectivityStateHolder
+    private val connectivityStateHolder: com.twilighty.lmusic.presentation.viewmodel.ConnectivityStateHolder,
+    private val equalizerController: com.twilighty.lmusic.data.equalizer.EqualizerController
 ) {
     private companion object {
         private const val AUDIO_OFFLOAD_BUFFERING_FALLBACK_MS = 4_000L
@@ -112,6 +113,16 @@ class DualPlayerEngine @Inject constructor(
     var hiFiModeEnabled: Boolean = false
         private set
     private var audioOffloadEnabled = !shouldDisableAudioOffloadByDefault()
+
+    // Media3 skips custom audio processors in float output and under offload, so both are off
+    // while the equalizer is on. Starts from a saved hint so the first players are built right;
+    // MusicService corrects it once the real state has loaded. Read on the playback thread too.
+    @Volatile
+    private var equalizerEnabled = com.twilighty.lmusic.data.equalizer.EqualizerStore.readEnabledHint(context)
+    // A switch that arrived during a crossfade, applied when the transition ends.
+    private var pendingEqualizerEnabled: Boolean? = null
+    // The equalizer processors of the current players (one per player), released with them.
+    private val dspProcessors = mutableListOf<LMusicDspProcessor>()
     private var transitionJob: Job? = null
     private var bufferingFallbackJob: Job? = null
     private var transitionRunning = false
@@ -341,6 +352,7 @@ class DualPlayerEngine @Inject constructor(
         if (::playerB.isInitialized) {
             try { playerB.release() } catch (e: Exception) { /* Ignore */ }
         }
+        releaseDspProcessors()
 
         playerA = buildPlayer()
         playerB = buildPlayer()
@@ -460,7 +472,8 @@ class DualPlayerEngine @Inject constructor(
     }
 
     private fun disableAudioOffloadForSession(reason: String) {
-        if (!audioOffloadEnabled) return
+        // With the equalizer on, offload is already off; there is nothing to fall back from.
+        if (!audioOffloadEnabled || equalizerEnabled) return
         if (transitionRunning) {
             Timber.tag("DualPlayerEngine").w("Skipping offload fallback during active transition. %s", reason)
             return
@@ -489,6 +502,7 @@ class DualPlayerEngine @Inject constructor(
         playerA.removeAnalyticsListener(masterPlayerListener)
         playerA.release()
         playerB.release()
+        releaseDspProcessors()
 
         playerA = buildPlayer()
         playerB = buildPlayer()
@@ -524,6 +538,13 @@ class DualPlayerEngine @Inject constructor(
 
             AudioDecoderPolicy.selectPlatformDecoders(mimeType, decoderInfos)
         }
+        val floatOutput = hiFiModeEnabled && !equalizerEnabled
+        val offloadAllowed = audioOffloadEnabled && !equalizerEnabled
+        val dspProcessor = LMusicDspProcessor(
+            source = equalizerController,
+            enabled = { equalizerEnabled }
+        )
+        dspProcessors.add(dspProcessor)
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -531,14 +552,9 @@ class DualPlayerEngine @Inject constructor(
                 enableAudioOutputPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(hiFiModeEnabled)
+                    .setEnableFloatOutput(floatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioProcessorChain(
-                        DefaultAudioSink.DefaultAudioProcessorChain(
-                            HiResSampleRateCapAudioProcessor(),
-                            SurroundDownmixProcessor()
-                        )
-                    )
+                    .setAudioProcessorChain(LMusicAudioProcessorChain(dspProcessor))
                     .build()
             }
 
@@ -572,7 +588,7 @@ class DualPlayerEngine @Inject constructor(
             ) {
                 // Audio-only player: skip camera motion renderers.
             }
-        }.setEnableAudioFloatOutput(hiFiModeEnabled)
+        }.setEnableAudioFloatOutput(floatOutput)
          .setMediaCodecSelector(mediaCodecSelector)
          .setEnableDecoderFallback(true)
          .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -630,7 +646,7 @@ class DualPlayerEngine @Inject constructor(
             setAudioAttributes(audioAttributes, false)
             val offloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
                 .setAudioOffloadMode(
-                    if (audioOffloadEnabled) {
+                    if (offloadAllowed) {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
                     } else {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -688,6 +704,34 @@ class DualPlayerEngine @Inject constructor(
         }
         hiFiModeEnabled = enabled
         rebuildPlayersPreservingMasterState("Hi-Fi mode set to $enabled")
+    }
+
+    /**
+     * Switches the players between the equalizer pipeline (16-bit processors, no offload, no float
+     * output) and the normal one. Rebuilds both players, keeping the queue and position; a switch
+     * during a crossfade waits for the transition to end.
+     */
+    fun setEqualizerEnabled(enabled: Boolean) {
+        if (transitionRunning) {
+            pendingEqualizerEnabled = enabled.takeIf { it != equalizerEnabled }
+            return
+        }
+        pendingEqualizerEnabled = null
+        if (equalizerEnabled == enabled) return
+        equalizerEnabled = enabled
+        if (isReleased || !::playerA.isInitialized) return
+        rebuildPlayersPreservingMasterState("Equalizer pipeline set to $enabled")
+    }
+
+    private fun applyPendingEqualizerSwitch() {
+        val pending = pendingEqualizerEnabled ?: return
+        if (transitionRunning || isReleased) return
+        setEqualizerEnabled(pending)
+    }
+
+    private fun releaseDspProcessors() {
+        dspProcessors.forEach { it.release() }
+        dspProcessors.clear()
     }
 
     suspend fun resolveCloudUri(uri: Uri): Uri = withContext(Dispatchers.IO) {
@@ -898,6 +942,8 @@ class DualPlayerEngine @Inject constructor(
             } finally {
                 transitionRunning = false
                 onTransitionFinishedListeners.forEach { it() }
+                // Posted, so the listeners above and any player callback in progress finish first.
+                if (pendingEqualizerEnabled != null) scope.launch { applyPendingEqualizerSwitch() }
             }
         }
     }
@@ -1111,6 +1157,7 @@ class DualPlayerEngine @Inject constructor(
             playerA.release()
         }
         if (::playerB.isInitialized) playerB.release()
+        releaseDspProcessors()
         isReleased = true
     }
 }

@@ -281,12 +281,6 @@
     <string name="presentation_batch_g_cd_selected">선택됨</string>
     <string name="presentation_batch_g_changelog_title">변경 사항</string>
     <string name="presentation_batch_g_changelog_view_github">GitHub에서 보기</string>
-    <string name="presentation_batch_g_presets_saved_title">저장된 프리셋</string>
-    <string name="presentation_batch_g_presets_empty">저장된 사용자 지정 프리셋이 없습니다.</string>
-    <string name="presentation_batch_g_presets_cd_unpin">고정 해제</string>
-    <string name="presentation_batch_g_presets_cd_pin">고정</string>
-    <string name="presentation_batch_g_presets_cd_rename">이름 변경</string>
-    <string name="presentation_batch_g_presets_cd_delete">삭제</string>
     <string name="presentation_batch_g_beta_sheet_version">베타 0.6.0</string>
     <string name="presentation_batch_g_beta_sheet_welcome_title">LMusic 0.6.0-beta에 오신 것을 환영합니다</string>
     <string name="presentation_batch_g_beta_sheet_welcome_body">이번 베타 버전은 주요 새로운 연동 기능을 출시하는 동시에 안정성, 성능 및 기기간 재생 기능에 중점을 두었습니다.</string>

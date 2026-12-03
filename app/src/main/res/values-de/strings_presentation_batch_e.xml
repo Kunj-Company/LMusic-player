@@ -132,15 +132,6 @@
         <item>2020er</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">Presets zurücksetzen</string>
-    <string name="presentation_batch_e_reset_presets_message">Reihenfolge und Sichtbarkeit der Presets zurücksetzen?</string>
-    <string name="presentation_batch_e_manage_presets_title">Presets verwalten</string>
-    <string name="presentation_batch_e_presets_drag_hint">Ziehen zum Sortieren • Auge antippen zum Ein-/Ausblenden</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">Auf Standard zurücksetzen</string>
-    <string name="presentation_batch_e_cd_visible">Sichtbar</string>
-    <string name="presentation_batch_e_cd_hidden">Ausgeblendet</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Wie dein Daily Mix entsteht</string>
     <string name="presentation_batch_e_daily_mix_how_body">Dein Daily Mix basiert auf deinen Favoriten und meistgespielten Songs. Dazu kommen Titel von Künstlern und Genres, die du magst, damit du auch Neues entdeckst.</string>

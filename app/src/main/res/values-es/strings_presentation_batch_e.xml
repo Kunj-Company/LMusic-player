@@ -130,15 +130,6 @@
         <item>2020s</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">Restablecer preajustes</string>
-    <string name="presentation_batch_e_reset_presets_message">Se restaurará el orden y la visibilidad predeterminados de los preajustes. ¿Continuar?</string>
-    <string name="presentation_batch_e_manage_presets_title">Gestionar preajustes</string>
-    <string name="presentation_batch_e_presets_drag_hint">Arrastra para reordenar • Toca el ojo para mostrar u ocultar</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">Restablecer valores por defecto</string>
-    <string name="presentation_batch_e_cd_visible">Visible</string>
-    <string name="presentation_batch_e_cd_hidden">Oculto</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Cómo se crea tu Daily Mix</string>
     <string name="presentation_batch_e_daily_mix_how_body">Tu Daily Mix se crea a partir de tus canciones favoritas y las que más escuchas. También añadimos temas de artistas y géneros que te gustan para que descubras música nueva.</string>

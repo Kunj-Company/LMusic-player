@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Top bar and menu -->
+    <string name="equalizer_menu">More options</string>
+    <string name="equalizer_menu_save_preset">Save as preset</string>
+    <string name="equalizer_menu_import">Import EqualizerAPO / AutoEq file</string>
+    <string name="equalizer_menu_paste">Paste from clipboard</string>
+    <string name="equalizer_menu_per_output">Separate settings per output</string>
+    <string name="equalizer_state_on">On</string>
+    <string name="equalizer_state_off">Off</string>
+    <string name="equalizer_redo">Redo</string>
+
+    <!-- Notices -->
+    <string name="equalizer_off_notice">The equalizer is off. Your settings are kept.</string>
+    <string name="equalizer_turn_on">Turn on</string>
+    <string name="equalizer_unavailable">You are casting. The equalizer cannot change the sound on the other device.</string>
+    <string name="equalizer_output_note">While the equalizer is on, Hi-Fi float output and battery-saving offload are paused.</string>
+
+    <!-- Output -->
+    <string name="equalizer_output_speaker">Phone speaker</string>
+    <string name="equalizer_output_wired">Wired headphones</string>
+    <string name="equalizer_output_bluetooth">Bluetooth</string>
+    <string name="equalizer_output_usb">USB audio</string>
+    <string name="equalizer_output_hdmi">HDMI</string>
+    <string name="equalizer_output_other">Other output</string>
+    <string name="equalizer_output_own_settings">These settings are only for this output</string>
+    <string name="equalizer_output_shared_settings">Same settings on every output</string>
+
+    <!-- Graph -->
+    <string name="equalizer_graph_after_preamp">After preamp %1$s</string>
+    <string name="equalizer_graph_description">Frequency response graph. %1$s at 60 hertz, %2$s at 1 kilohertz, %3$s at 10 kilohertz. Preamp %4$s.</string>
+    <string name="equalizer_graph_collapse">Collapse graph</string>
+    <string name="equalizer_graph_expand">Expand graph</string>
+    <string name="equalizer_graph_state_collapsed">Collapsed</string>
+    <string name="equalizer_graph_state_expanded">Expanded</string>
+    <string name="equalizer_compare">Hold to compare</string>
+    <string name="equalizer_compare_active">Original sound</string>
+    <string name="equalizer_compare_state_original">Playing the original sound</string>
+    <string name="equalizer_compare_state_equalized">Playing the equalized sound</string>
+
+    <!-- Modes -->
+    <string name="equalizer_mode_simple">Simple</string>
+    <string name="equalizer_mode_graphic">Graphic</string>
+    <string name="equalizer_mode_parametric">Parametric</string>
+
+    <!-- Simple mode -->
+    <string name="equalizer_tone_title">Tone</string>
+    <string name="equalizer_tone_bass">Bass</string>
+    <string name="equalizer_tone_mid">Mid</string>
+    <string name="equalizer_tone_treble">Treble</string>
+    <string name="equalizer_bass_boost">Bass boost</string>
+    <string name="equalizer_more_options">More options</string>
+    <string name="equalizer_more_options_summary">Preamp, stereo width, balance, mono</string>
+    <string name="equalizer_more_options_show">Show more options</string>
+    <string name="equalizer_more_options_hide">Hide more options</string>
+
+    <!-- Graphic mode -->
+    <string name="equalizer_bands_title">Bands</string>
+    <string name="equalizer_bands_hint">Double-tap a band to reset it</string>
+    <string name="equalizer_bands_count_description">bands</string>
+
+    <!-- Parametric mode -->
+    <string name="equalizer_parametric_count">%1$d of %2$d</string>
+    <string name="equalizer_parametric_empty">No bands yet. Add one, or copy the curve from the graphic equalizer.</string>
+    <string name="equalizer_add_band">Add band</string>
+    <string name="equalizer_copy_graphic">Copy from graphic</string>
+    <string name="equalizer_copy_graphic_title">Replace these bands?</string>
+    <string name="equalizer_copy_graphic_message">The bands here will be replaced by the curve from the graphic equalizer. You can undo this.</string>
+    <string name="equalizer_copy_graphic_confirm">Replace</string>
+    <string name="equalizer_delete_band">Delete band %1$d</string>
+    <string name="equalizer_band_editor_title">Band %1$d</string>
+    <string name="equalizer_type_peak">Peak</string>
+    <string name="equalizer_type_low_shelf">Low shelf</string>
+    <string name="equalizer_type_high_shelf">High shelf</string>
+    <string name="equalizer_type_low_pass">Low pass</string>
+    <string name="equalizer_type_high_pass">High pass</string>
+    <string name="equalizer_type_notch">Notch</string>
+    <string name="equalizer_frequency">Frequency</string>
+    <string name="equalizer_gain">Gain</string>
+    <string name="equalizer_q">Q</string>
+    <string name="equalizer_q_hint">A higher Q makes the band narrower.</string>
+    <string name="equalizer_enter_value">Type an exact value</string>
+    <string name="equalizer_frequency_entry_hint">20 to 20000 Hz</string>
+    <string name="equalizer_gain_entry_hint">%1$s to %2$s dB</string>
+    <string name="equalizer_q_entry_hint">%1$s to %2$s</string>
+
+    <!-- Sound -->
+    <string name="equalizer_sound_title">Sound</string>
+    <string name="equalizer_preamp">Preamp</string>
+    <string name="equalizer_preamp_auto">Auto preamp</string>
+    <string name="equalizer_preamp_auto_applied">%1$s, set so boosts cannot distort</string>
+    <string name="equalizer_preamp_auto_off">Set the level yourself</string>
+    <string name="equalizer_preamp_limiter_note">Above 0 dB a limiter keeps the sound from clipping. Loud passages can lose some punch.</string>
+    <string name="equalizer_stereo_width">Stereo width</string>
+    <string name="equalizer_balance">Balance</string>
+    <string name="equalizer_balance_centre">Centre</string>
+    <string name="equalizer_balance_left">Left %1$s</string>
+    <string name="equalizer_balance_right">Right %1$s</string>
+    <string name="equalizer_mono">Mono</string>
+    <string name="equalizer_mono_summary">Play the same sound in both ears</string>
+
+    <!-- Presets -->
+    <string name="equalizer_presets_title">Presets</string>
+    <string name="equalizer_presets_all">All presets</string>
+    <string name="equalizer_presets_save_current">Save current</string>
+    <string name="equalizer_presets_yours">Your presets</string>
+    <string name="equalizer_presets_yours_empty">Nothing saved yet. Shape the sound, then save it here.</string>
+    <string name="equalizer_presets_built_in">Built-in</string>
+    <string name="equalizer_preset_custom">Custom</string>
+    <string name="equalizer_preset_kind_graphic">Graphic, %1$d bands</string>
+    <plurals name="equalizer_preset_kind_parametric">
+        <item quantity="one">Parametric, %1$d band</item>
+        <item quantity="other">Parametric, %1$d bands</item>
+    </plurals>
+    <string name="equalizer_preset_rename">Rename %1$s</string>
+    <string name="equalizer_preset_delete">Delete %1$s</string>
+    <string name="equalizer_preset_name">Preset name</string>
+    <string name="equalizer_save_preset_title">Save as preset</string>
+    <string name="equalizer_save_preset_message">Saving under the name of one of your presets replaces it.</string>
+    <string name="equalizer_rename_preset_dialog_title">Rename preset</string>
+    <string name="equalizer_delete_preset_title">Delete preset?</string>
+    <string name="equalizer_delete_preset_message">“%1$s” will be deleted. The sound you hear now stays as it is.</string>
+    <string name="equalizer_delete_preset_confirm">Delete</string>
+    <string name="equalizer_preset_saved">Saved “%1$s”</string>
+
+    <string name="equalizer_preset_flat">Flat</string>
+    <string name="equalizer_preset_bass_boost">Bass boost</string>
+    <string name="equalizer_preset_bass_reducer">Bass reducer</string>
+    <string name="equalizer_preset_treble_boost">Treble boost</string>
+    <string name="equalizer_preset_treble_reducer">Treble reducer</string>
+    <string name="equalizer_preset_vocal">Vocal</string>
+    <string name="equalizer_preset_rock">Rock</string>
+    <string name="equalizer_preset_pop">Pop</string>
+    <string name="equalizer_preset_jazz">Jazz</string>
+    <string name="equalizer_preset_classical">Classical</string>
+    <string name="equalizer_preset_electronic">Electronic</string>
+    <string name="equalizer_preset_hip_hop">Hip-hop</string>
+    <string name="equalizer_preset_acoustic">Acoustic</string>
+    <string name="equalizer_preset_rnb">R&amp;B</string>
+    <string name="equalizer_preset_dance">Dance</string>
+    <string name="equalizer_preset_metal">Metal</string>
+    <string name="equalizer_preset_loudness">Loudness</string>
+    <string name="equalizer_preset_small_speakers">Small speakers</string>
+    <string name="equalizer_preset_late_night">Late night</string>
+    <string name="equalizer_preset_podcast">Podcast</string>
+
+    <!-- Import and export -->
+    <string name="equalizer_import_default_name">Imported</string>
+    <string name="equalizer_import_done">Imported “%1$s”</string>
+    <plurals name="equalizer_import_done_skipped">
+        <item quantity="one">Imported “%1$s”. %2$d line was not understood and was skipped.</item>
+        <item quantity="other">Imported “%1$s”. %2$d lines were not understood and were skipped.</item>
+    </plurals>
+    <string name="equalizer_import_failed">That is not an EqualizerAPO or AutoEq file</string>
+    <string name="equalizer_import_failed_reason">Could not import: %1$s</string>
+    <string name="equalizer_paste_empty">There is no text on the clipboard</string>
+    <string name="equalizer_export_file_name">LMusic equalizer.txt</string>
+    <string name="equalizer_export_done">Equalizer exported</string>
+    <string name="equalizer_export_failed">Could not write the file</string>
+
+    <!-- Screen readers -->
+    <string name="equalizer_a11y_slider">%1$s, %2$s</string>
+    <string name="equalizer_a11y_band">%1$s, %2$s</string>
+    <string name="equalizer_a11y_hertz">%1$s hertz</string>
+    <string name="equalizer_a11y_kilohertz">%1$s kilohertz</string>
+    <string name="equalizer_a11y_db_plus">plus %1$s decibels</string>
+    <string name="equalizer_a11y_db_minus">minus %1$s decibels</string>
+    <string name="equalizer_a11y_db_zero">0 decibels</string>
+    <string name="equalizer_a11y_band_row">Band %1$d, %2$s, %3$s</string>
+    <string name="equalizer_a11y_band_enabled">Band %1$d on</string>
+</resources>

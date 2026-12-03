@@ -18,7 +18,6 @@ import com.twilighty.lmusic.data.model.SortOption // Added import
 import com.twilighty.lmusic.data.model.FolderSource
 import com.twilighty.lmusic.data.model.LyricsSourcePreference
 import com.twilighty.lmusic.data.model.TransitionSettings
-import com.twilighty.lmusic.data.equalizer.EqualizerPreset // Added import
 import com.twilighty.lmusic.data.model.StorageFilter
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -177,30 +176,7 @@ constructor(
         val ARTIST_SETTINGS_RESCAN_REQUIRED =
                 booleanPreferencesKey("artist_settings_rescan_required")
 
-        // Equalizer Settings
-        val EQUALIZER_ENABLED = booleanPreferencesKey("equalizer_enabled")
-        val EQUALIZER_PRESET = stringPreferencesKey("equalizer_preset")
-        val EQUALIZER_CUSTOM_BANDS = stringPreferencesKey("equalizer_custom_bands")
-        val BASS_BOOST_STRENGTH = intPreferencesKey("bass_boost_strength")
-        val VIRTUALIZER_STRENGTH = intPreferencesKey("virtualizer_strength")
-        val BASS_BOOST_ENABLED = booleanPreferencesKey("bass_boost_enabled")
-        val VIRTUALIZER_ENABLED = booleanPreferencesKey("virtualizer_enabled")
-        val LOUDNESS_ENHANCER_ENABLED = booleanPreferencesKey("loudness_enhancer_enabled")
-        val LOUDNESS_ENHANCER_STRENGTH = intPreferencesKey("loudness_enhancer_strength")
-
-        // Dismissed Warning States
-        val BASS_BOOST_DISMISSED = booleanPreferencesKey("bass_boost_dismissed")
-        val VIRTUALIZER_DISMISSED = booleanPreferencesKey("virtualizer_dismissed")
-        val LOUDNESS_DISMISSED = booleanPreferencesKey("loudness_dismissed")
         val BACKUP_INFO_DISMISSED = booleanPreferencesKey("backup_info_dismissed")
-
-        // View Mode
-        // val IS_GRAPH_VIEW = booleanPreferencesKey("is_graph_view") // Deprecated
-        val VIEW_MODE = stringPreferencesKey("equalizer_view_mode")
-
-        // Custom Presets
-        val CUSTOM_PRESETS = stringPreferencesKey("custom_presets_json") // List<EqualizerPreset>
-        val PINNED_PRESETS = stringPreferencesKey("pinned_presets_json") // List<String> (names)
 
         // Library Sync
         val LAST_SYNC_TIMESTAMP = longPreferencesKey("last_sync_timestamp")
@@ -302,10 +278,6 @@ constructor(
 
     suspend fun setBackupInfoDismissed(dismissed: Boolean) {
         dataStore.edit { preferences -> preferences[PreferencesKeys.BACKUP_INFO_DISMISSED] = dismissed }
-    }
-
-    enum class EqualizerViewMode {
-        SLIDERS, GRAPH, HYBRID
     }
 
     val crossfadeDurationFlow: Flow<Int> =

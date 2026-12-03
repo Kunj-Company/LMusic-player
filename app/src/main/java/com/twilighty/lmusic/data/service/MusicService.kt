@@ -54,7 +54,6 @@ import com.twilighty.lmusic.data.CountedPlayStateHolder
 import com.twilighty.lmusic.data.model.PlayerInfo
 import com.twilighty.lmusic.data.model.PlaybackQueueItemSnapshot
 import com.twilighty.lmusic.data.model.PlaybackQueueSnapshot
-import com.twilighty.lmusic.data.preferences.EqualizerPreferencesRepository
 import com.twilighty.lmusic.data.preferences.ThemePreferencesRepository
 import com.twilighty.lmusic.data.preferences.UserPreferencesRepository
 import com.twilighty.lmusic.data.repository.MusicRepository
@@ -72,12 +71,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import com.twilighty.lmusic.data.equalizer.EqualizerManager
+import com.twilighty.lmusic.data.equalizer.EqualizerController
 import com.twilighty.lmusic.data.model.WidgetThemeColors
 import com.twilighty.lmusic.data.preferences.AlbumArtColorAccuracy
 import com.twilighty.lmusic.data.preferences.AlbumArtPaletteStyle
@@ -129,11 +130,9 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository
     @Inject
-    lateinit var equalizerPreferencesRepository: EqualizerPreferencesRepository
-    @Inject
     lateinit var themePreferencesRepository: ThemePreferencesRepository
     @Inject
-    lateinit var equalizerManager: EqualizerManager
+    lateinit var equalizerController: EqualizerController
     @Inject
     lateinit var colorSchemeProcessor: ColorSchemeProcessor
     @Inject
@@ -452,37 +451,15 @@ class MusicService : MediaLibraryService() {
             }
         }
 
-        // Restore equalizer state from preferences and only attach audio effects when
-        // the user actually has at least one effect enabled for the current session.
+        // The equalizer runs inside the players' audio pipeline, which is fixed when a player is
+        // built: the engine rebuilds its players when the equalizer is switched on or off. It
+        // starts from the last saved value, so this normally changes nothing at startup.
         serviceScope.launch {
-            val eqEnabled = equalizerPreferencesRepository.equalizerEnabledFlow.first()
-            val presetName = equalizerPreferencesRepository.equalizerPresetFlow.first()
-            val customBands = equalizerPreferencesRepository.equalizerCustomBandsFlow.first()
-            val bassBoostEnabled = equalizerPreferencesRepository.bassBoostEnabledFlow.first()
-            val bassBoostStrength = equalizerPreferencesRepository.bassBoostStrengthFlow.first()
-            val virtualizerEnabled = equalizerPreferencesRepository.virtualizerEnabledFlow.first()
-            val virtualizerStrength = equalizerPreferencesRepository.virtualizerStrengthFlow.first()
-            val loudnessEnabled = equalizerPreferencesRepository.loudnessEnhancerEnabledFlow.first()
-            val loudnessStrength = equalizerPreferencesRepository.loudnessEnhancerStrengthFlow.first()
-
-            equalizerManager.restoreState(
-                eqEnabled, presetName, customBands,
-                bassBoostEnabled, bassBoostStrength,
-                virtualizerEnabled, virtualizerStrength,
-                loudnessEnabled, loudnessStrength
-            )
-
-            val sessionId = engine.getAudioSessionId()
-            if (sessionId != 0) {
-                equalizerManager.attachToAudioSessionIfNeeded(sessionId)
-            }
-
-            // Re-attach equalizer whenever the active audio session changes (e.g. crossfade)
-            engine.activeAudioSessionId.collect { newSessionId ->
-                if (newSessionId != 0) {
-                    equalizerManager.attachToAudioSessionIfNeeded(newSessionId)
-                }
-            }
+            equalizerController.awaitLoaded()
+            equalizerController.state
+                .map { it.enabled }
+                .distinctUntilChanged()
+                .collect { enabled -> engine.setEqualizerEnabled(enabled) }
         }
 
         serviceScope.launch {

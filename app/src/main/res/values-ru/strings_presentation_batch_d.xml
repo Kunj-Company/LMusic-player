@@ -63,32 +63,6 @@
     <string name="presentation_batch_d_mashup_deck_2">Дека 2</string>
     <string name="presentation_batch_d_mashup_select_song_title">Выберите песню</string>
 
-    <!-- EqualizerScreen -->
-    <string name="presentation_batch_d_eq_change_view_mode_cd">Сменить вид</string>
-    <string name="presentation_batch_d_eq_disable_cd">Выключить эквалайзер</string>
-    <string name="presentation_batch_d_eq_enable_cd">Включить эквалайзер</string>
-    <string name="presentation_batch_d_eq_edit_tab_title">Правка</string>
-    <string name="presentation_batch_d_eq_edit_presets_cd">Правка пресетов</string>
-    <string name="presentation_batch_d_eq_custom_preset_cd">Свой пресет</string>
-    <string name="presentation_batch_d_eq_presets_cd">Пресеты</string>
-    <string name="presentation_batch_d_action_update">Обновить</string>
-    <string name="presentation_batch_d_eq_bass_boost">Усиление баса</string>
-    <string name="presentation_batch_d_eq_virtualizer">Виртуализатор</string>
-    <string name="presentation_batch_d_eq_loudness">Тонкомпенсация</string>
-    <string name="presentation_batch_d_eq_effect_not_supported">Не поддерживается</string>
-    <string name="presentation_batch_d_eq_effect_not_supported_device">Не поддерживается устройством</string>
-    <string name="presentation_batch_d_eq_volume">Громкость</string>
-    <string name="presentation_batch_d_eq_frequency_response">АЧХ</string>
-    <string name="presentation_batch_d_eq_unit_hz">Гц</string>
-    <string name="presentation_batch_d_eq_band_bass">Бас</string>
-    <string name="presentation_batch_d_eq_band_low_mids">Низкие СЧ</string>
-    <string name="presentation_batch_d_eq_band_high_mids">Высокие СЧ</string>
-    <string name="presentation_batch_d_eq_band_treble">ВЧ</string>
-    <string name="presentation_batch_d_eq_band_bass_low">Бас / НЧ</string>
-    <string name="presentation_batch_d_eq_band_mid_high">СЧ / ВЧ</string>
-    <string name="presentation_batch_d_eq_page_n">Стр %1$d</string>
-    <string name="presentation_batch_d_eq_reset_duration_cd">Сброс длительности</string>
-
     <!-- EditTransitionScreen -->
     <string name="presentation_batch_d_transition_snackbar_using_global">Используются глобальные настройки</string>
     <string name="presentation_batch_d_transition_snackbar_saved">Изменения сохранены</string>
