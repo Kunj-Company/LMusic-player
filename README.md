@@ -137,8 +137,13 @@ Open the project in Android Studio (Ladybug or newer, JDK 21) and run the `app`
 configuration, or:
 
 ```bash
+./gradlew :app:assembleDebug     # installs next to the release app as "LMusic D"
 ./gradlew :app:assembleRelease   # APK per ABI; LMusic releases ship the arm64-v8a one
+./gradlew :app:testDebugUnitTest :wear:testDebugUnitTest
 ```
+
+Live tests that call YouTube Music, JioSaavn or the lyrics services only run with
+`YTMUSIC_LIVE=1`, `JIOSAAVN_LIVE=1` or `LYRICS_LIVE=1` set.
 
 ### Signing
 
@@ -159,12 +164,25 @@ APKs install as updates only when every build is signed with the same key.
   Switching keys changes the signature once: uninstall the CI-signed app first
   (back up from Settings → Backup if you want to keep stats).
 
+## Contributing
+
+Work goes issue → branch → small commits → pull request. Each piece of work has an issue, a
+branch (`feature/…`, `fix/…`, `docs/…`), commits in
+[Conventional Commits](https://www.conventionalcommits.org) form (`fix(player): …`), and a pull
+request that says `Closes #N`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the workflow section in
+[CLAUDE.md](CLAUDE.md).
+
 ## Releasing
 
-Bump `APP_VERSION_NAME` in `gradle.properties` (e.g. `1.1.0`), add
-`release-notes/v1.1.0.md`, and push to `main`. The workflow sees there's no release
-for that version yet, builds the APK and publishes **LMusic v1.1.0** with it (and creates
-the tag). Pushing a `v*` tag yourself works too. Other pushes just build an APK artifact.
+Bump `APP_VERSION_NAME` in `gradle.properties` (e.g. `1.6.0`), add an entry to the in-app
+changelog (`ChangelogBottomSheet` and `strings_lmusic_changelog.xml`) and
+`release-notes/v1.6.0.md`, and merge into `main`. The workflow sees there's no release for that
+version yet, builds the APK and publishes **LMusic v1.6.0** with it (and creates the tag). Pushing
+a `v*` tag yourself works too. Other pushes just build an APK artifact.
+
+Releases with several branches go through an `integration/X.Y.Z` branch first. To publish an APK
+you built and tested yourself instead, pause the *Build & Release* workflow while merging and
+upload it with `gh release create vX.Y.Z LMusic-X.Y.Z.apk --notes-file release-notes/vX.Y.Z.md`.
 
 ## Credits and licence
 
