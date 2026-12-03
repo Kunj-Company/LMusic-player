@@ -22,6 +22,7 @@ class AiClientFactory @Inject constructor() {
         
         return when (provider) {
             AiProvider.GEMINI -> GeminiAiClient(apiKey)
+            AiProvider.ANTHROPIC -> AnthropicAiClient(apiKey)
             AiProvider.DEEPSEEK -> DeepSeekAiClient(apiKey)
             AiProvider.GROQ -> GroqAiClient(apiKey)
             AiProvider.MISTRAL -> MistralAiClient(apiKey)
