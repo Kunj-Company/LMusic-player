@@ -152,6 +152,7 @@ import kotlinx.coroutines.withContext
 
 private const val PREVIOUS_TRACK_RESTART_THRESHOLD_MS = 10_000L
 private const val SKIP_COMMAND_GUARD_MS = 96L
+private const val DELAYED_CONTENT_CLOSE_SETTLE_MS = 400L
 
 private enum class SkipDirection { PREVIOUS, NEXT }
 
@@ -203,7 +204,7 @@ fun FullPlayerContent(
     currentSheetState: PlayerSheetState,
     carouselStyle: String,
     loadingTweaks: FullPlayerLoadingTweaks,
-    isSheetDragGestureActive: Boolean = false,
+    isSheetDragGestureActiveProvider: () -> Boolean = { false },
     playerViewModel: PlayerViewModel, // For stable state like totalDuration and lyrics
     // State Providers
     currentPositionProvider: () -> Long,
@@ -508,7 +509,7 @@ fun FullPlayerContent(
             currentMediaItemIndex = currentQueueIndex ?: currentMediaItemIndex,
             carouselStyle = carouselStyle,
             loadingTweaks = loadingTweaks,
-            isSheetDragGestureActive = isSheetDragGestureActive,
+            isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
             currentSheetState = currentSheetState,
             isPlayingProvider = isPlayingProvider,
@@ -544,7 +545,7 @@ fun FullPlayerContent(
             progressActiveColor = progressActiveColor,
             playerOnBaseColor = playerOnBaseColor,
             allowRealtimeUpdates = allowRealtimeUpdates,
-            isSheetDragGestureActive = isSheetDragGestureActive,
+            isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             loadingTweaks = loadingTweaks
         )
     }
@@ -552,7 +553,7 @@ fun FullPlayerContent(
     val controlsSection: @Composable () -> Unit = {
         FullPlayerControlsSection(
             loadingTweaks = loadingTweaks,
-            isSheetDragGestureActive = isSheetDragGestureActive,
+            isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
             currentSheetState = currentSheetState,
             placeholderColor = placeholderColor,
@@ -585,7 +586,7 @@ fun FullPlayerContent(
             song = song,
             currentSongArtists = currentSongArtists,
             loadingTweaks = loadingTweaks,
-            isSheetDragGestureActive = isSheetDragGestureActive,
+            isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
             currentSheetState = currentSheetState,
             placeholderColor = placeholderColor,
@@ -607,7 +608,7 @@ fun FullPlayerContent(
             song = song,
             currentSongArtists = currentSongArtists,
             loadingTweaks = loadingTweaks,
-            isSheetDragGestureActive = isSheetDragGestureActive,
+            isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
             currentSheetState = currentSheetState,
             placeholderColor = placeholderColor,
@@ -1043,7 +1044,7 @@ private fun FullPlayerAlbumCoverSection(
     currentMediaItemIndex: Int,
     carouselStyle: String,
     loadingTweaks: FullPlayerLoadingTweaks,
-    isSheetDragGestureActive: Boolean,
+    isSheetDragGestureActiveProvider: () -> Boolean,
     expansionFractionProvider: () -> Float,
     currentSheetState: PlayerSheetState,
     isPlayingProvider: () -> Boolean,
@@ -1070,7 +1071,7 @@ private fun FullPlayerAlbumCoverSection(
     }
     val livingArtworkActive = livingArtworkEnabled &&
         currentSheetState == PlayerSheetState.EXPANDED &&
-        !isSheetDragGestureActive &&
+        !isSheetDragGestureActiveProvider() &&
         (isPlayingProvider() || playWhenReadyProvider())
     val livingArtwork = rememberLivingArtworkState(
         active = livingArtworkActive,
@@ -1125,7 +1126,7 @@ private fun FullPlayerAlbumCoverSection(
             showPlaceholders = loadingTweaks.showPlaceholders,
             applyPlaceholderDelayOnClose = loadingTweaks.applyPlaceholdersOnClose,
             switchOnDragRelease = loadingTweaks.switchOnDragRelease,
-            isSheetDragGestureActive = isSheetDragGestureActive,
+            isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             sharedBoundsModifier = Modifier.fillMaxWidth().height(carouselHeight),
             expansionFractionProvider = expansionFractionProvider,
             isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
@@ -1179,7 +1180,12 @@ private fun FullPlayerAlbumCoverSection(
                     .graphicsLayer {
                         livingArtwork.apply(this, albumArtScale)
                     },
-                albumArtQuality = albumArtQuality
+                albumArtQuality = albumArtQuality,
+                // Blur-dissolve to the new cover only while the full player is really on screen.
+                dissolveVisibleProvider = {
+                    currentSheetState == PlayerSheetState.EXPANDED &&
+                        expansionFractionProvider() >= 0.5f
+                }
             )
             HeartPopOverlay(
                 state = heartPop,
@@ -1193,7 +1199,7 @@ private fun FullPlayerAlbumCoverSection(
 @Composable
 private fun FullPlayerControlsSection(
     loadingTweaks: FullPlayerLoadingTweaks,
-    isSheetDragGestureActive: Boolean,
+    isSheetDragGestureActiveProvider: () -> Boolean,
     expansionFractionProvider: () -> Float,
     currentSheetState: PlayerSheetState,
     placeholderColor: Color,
@@ -1220,7 +1226,7 @@ private fun FullPlayerControlsSection(
         showPlaceholders = loadingTweaks.showPlaceholders,
         applyPlaceholderDelayOnClose = loadingTweaks.applyPlaceholdersOnClose,
         switchOnDragRelease = loadingTweaks.switchOnDragRelease,
-        isSheetDragGestureActive = isSheetDragGestureActive,
+        isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         sharedBoundsModifier = Modifier.fillMaxWidth().height(CONTROLS_SECTION_HEIGHT),
         expansionFractionProvider = expansionFractionProvider,
         isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
@@ -1291,7 +1297,7 @@ private fun FullPlayerProgressSection(
     progressActiveColor: Color,
     playerOnBaseColor: Color,
     allowRealtimeUpdates: Boolean,
-    isSheetDragGestureActive: Boolean,
+    isSheetDragGestureActiveProvider: () -> Boolean,
     loadingTweaks: FullPlayerLoadingTweaks
 ) {
     val isMetadataForCurrentSong = playbackMetadataMediaId == song.id
@@ -1329,7 +1335,7 @@ private fun FullPlayerProgressSection(
         thumbColor = progressActiveColor,
         timeTextColor = playerOnBaseColor,
         allowRealtimeUpdates = allowRealtimeUpdates,
-        isSheetDragGestureActive = isSheetDragGestureActive,
+        isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         loadingTweaks = loadingTweaks
     )
 }
@@ -1385,7 +1391,7 @@ private fun FullPlayerSongMetadataSection(
     song: Song,
     currentSongArtists: List<Artist>,
     loadingTweaks: FullPlayerLoadingTweaks,
-    isSheetDragGestureActive: Boolean,
+    isSheetDragGestureActiveProvider: () -> Boolean,
     expansionFractionProvider: () -> Float,
     currentSheetState: PlayerSheetState,
     placeholderColor: Color,
@@ -1407,7 +1413,7 @@ private fun FullPlayerSongMetadataSection(
         showPlaceholders = loadingTweaks.showPlaceholders,
         applyPlaceholderDelayOnClose = loadingTweaks.applyPlaceholdersOnClose,
         switchOnDragRelease = loadingTweaks.switchOnDragRelease,
-        isSheetDragGestureActive = isSheetDragGestureActive,
+        isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         sharedBoundsModifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
         expansionFractionProvider = expansionFractionProvider,
         isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
@@ -1736,7 +1742,7 @@ private fun PlayerProgressBarSection(
     thumbColor: Color,
     timeTextColor: Color,
     allowRealtimeUpdates: Boolean = true,
-    isSheetDragGestureActive: Boolean = false,
+    isSheetDragGestureActiveProvider: () -> Boolean = { false },
     loadingTweaks: FullPlayerLoadingTweaks? = null,
     modifier: Modifier = Modifier
 ) {
@@ -1869,7 +1875,7 @@ private fun PlayerProgressBarSection(
         showPlaceholders = loadingTweaks?.showPlaceholders ?: false,
         applyPlaceholderDelayOnClose = loadingTweaks?.applyPlaceholdersOnClose ?: true,
         switchOnDragRelease = loadingTweaks?.switchOnDragRelease ?: false,
-        isSheetDragGestureActive = isSheetDragGestureActive,
+        isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         sharedBoundsModifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
         expansionFractionProvider = expansionFractionProvider,
         isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
@@ -2086,7 +2092,7 @@ private fun DelayedContent(
     showPlaceholders: Boolean,
     applyPlaceholderDelayOnClose: Boolean,
     switchOnDragRelease: Boolean,
-    isSheetDragGestureActive: Boolean,
+    isSheetDragGestureActiveProvider: () -> Boolean,
     sharedBoundsModifier: Modifier = Modifier,
     expansionFractionProvider: () -> Float,
     isExpandedOverride: Boolean = false,
@@ -2099,6 +2105,9 @@ private fun DelayedContent(
     val appearThreshold = delayAppearThreshold.coerceIn(0f, 1f)
     val closeThreshold = delayCloseThreshold.coerceIn(0f, 1f)
     var isDelayGateOpen by remember(shouldDelay) { mutableStateOf(!shouldDelay) }
+    // Read here, and only when the setting needs it: passing the flag down as a value recomposed
+    // the whole full player on the first and the last frame of every sheet drag.
+    val isSheetDragGestureActive = switchOnDragRelease && isSheetDragGestureActiveProvider()
 
     LaunchedEffect(
         shouldDelay,
@@ -2125,6 +2134,9 @@ private fun DelayedContent(
             } else {
                 snapshotFlow { expansionFractionProvider().coerceIn(0f, 1f) }
                     .first { fraction -> fraction <= 0.001f }
+                // The full player is invisible from here on. Swapping its content for the
+                // placeholders is heavy, so wait until the mini player has finished landing.
+                kotlinx.coroutines.delay(DELAYED_CONTENT_CLOSE_SETTLE_MS)
                 isDelayGateOpen = false
             }
             return@LaunchedEffect
