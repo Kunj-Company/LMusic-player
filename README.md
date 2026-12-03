@@ -1,9 +1,11 @@
 # LMusic
 
-A local music player for Android 13 and newer, written in Kotlin with Jetpack Compose.
-LMusic is built on top of [PixelPlayer](https://github.com/theovilardo/PixelPlayer)
-(the last MIT-licensed version) and adds a Yuyu-styled look, a richer tag editor with
-metadata autofill, and deeper listening analytics.
+A music player for Android 13 and newer, written in Kotlin with Jetpack Compose. It plays
+the music on your phone first, and can also stream and download from YouTube Music and
+JioSaavn. LMusic is built on top of [PixelPlayer](https://github.com/theovilardo/PixelPlayer)
+(the last MIT-licensed version) and adds a Yuyu-styled look, a built-in equalizer, a richer
+tag editor with metadata autofill, deeper listening analytics and a Wear OS app that works
+on its own.
 
 Made by **Abhiram NJ** ([Twilight Abhi](https://github.com/twilighty-abhi)).
 
@@ -19,6 +21,20 @@ Every push to `main` also builds an APK — open the run under **Actions** and d
 from **Artifacts**.
 
 ## What LMusic adds
+
+**YouTube Music and JioSaavn**
+- Search, browse feeds, albums, artists and playlists, start radio and see synced lyrics,
+  from redesigned pages with Feed, Library and Search tabs.
+- Download songs as tagged files (`Music/LMusic/YouTube Music`, `Music/LMusic/JioSaavn`) and
+  import playlists into your library. Sign in to see your own library and sync likes.
+- Offline first: your phone's songs never go online, and streaming services are only searched
+  when you pick their chip. Your mix uses only songs that play offline.
+
+**Equalizer that runs inside the player**
+- Simple, graphic and parametric modes, presets, bass / mid / treble, undo, hold to compare
+  and a collapsible response curve.
+- It processes the audio itself, so it sounds the same on every phone, speaker and headphone,
+  with a separate profile per output.
 
 **Yuyu design system**
 - Ink-and-paper palette from Yuyu (light and dark), Ember accent, Yuyu radius scale.
@@ -54,6 +70,26 @@ from **Artifacts**.
   search). Streams switch Wi-Fi on, buffer ahead and drop quality on the phone's Bluetooth.
 - Hand playback between watch and phone at the same spot, streams included.
 - Bezel and crown scroll one item per click.
+
+### New in 1.5.1
+
+- **Report a problem** (Settings › About): opens a prefilled bug report on GitHub with a preview
+  of exactly what is sent. Passwords, tokens, link parameters, e-mail and IP addresses and folder
+  names are removed first, and nothing is sent automatically. Errors that used to vanish are kept
+  on the phone so they can be attached.
+- Smoother full player and bottom sheets; compact Library header with the tab picker in the title row.
+- Clearer labels (Like, Queue, Play next), real shuffle for albums and genres, and removal of
+  features that did nothing (side drawer, DJ Mashup, the old Daily Mix page, the Google Drive placeholder).
+
+### New in 1.5
+
+- Built-in equalizer, redesigned YouTube Music and JioSaavn pages, YouTube Music sign-in that works,
+  and long YouTube songs that start in seconds.
+- New Search (top result, sections, genre tiles with your own artwork), new Settings (search and the
+  six settings you change most), liquid-glass navigation bar, Recap stories, smart crossfade, bedside
+  clock for the sleep timer, online synced lyrics, 120 Hz.
+- Backups include streamed songs, skip history and streaming settings, match your stats to songs on a
+  new phone, and can run weekly on their own.
 
 ### New in 1.4
 
