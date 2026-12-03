@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.size.Size
+import com.twilighty.lmusic.presentation.components.player.MiniPlayerArtworkSize
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
 
@@ -93,7 +93,7 @@ internal fun MiniPlayerContentInternal(
                     model = albumArtModel,
                     contentDescription = "Artwork for ${song.title}",
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                    targetSize = Size(150, 150),
+                    targetSize = MiniPlayerArtworkSize,
                     modifier = Modifier.size(44.dp),
                     placeholderModel = if (albumArtModel?.startsWith("telegram_art") == true) {
                         "$albumArtModel?quality=thumb"
