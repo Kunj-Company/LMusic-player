@@ -1193,7 +1193,8 @@ private fun FullPlayerAlbumCoverSection(
                             modifier = carouselWidthModifier.graphicsLayer {
                                 scaleX = albumArtScale
                                 scaleY = albumArtScale
-                            }
+                            },
+                            artworkModel = song.albumArtUriString
                         )
                     }
                 }
@@ -2467,7 +2468,8 @@ private fun AlbumPlaceholder(
     height: Dp,
     color: Color,
     onColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    artworkModel: String? = null
 ) {
     Surface(
         modifier = modifier
@@ -2480,10 +2482,12 @@ private fun AlbumPlaceholder(
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
                 modifier = Modifier.size(86.dp),
-                painter = painterResource(R.drawable.lmusic_base_monochrome),
+                painter = painterResource(R.drawable.lmusic_icon_monochrome),
                 contentDescription = null,
                 tint = onColor
             )
+            // The mini player's copy of the art, already in memory, covers the mark.
+            MiniPlayerArtworkSnapshot(model = artworkModel)
         }
     }
 }
