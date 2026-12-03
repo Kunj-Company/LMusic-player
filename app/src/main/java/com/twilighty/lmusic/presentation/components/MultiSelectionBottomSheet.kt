@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -84,7 +83,9 @@ import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
  * @param onDeleteAll Delete all from device (with confirmation)
  */
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import com.twilighty.lmusic.R
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -265,7 +266,7 @@ fun MultiSelectionBottomSheet(
                                     imageVector = if (allAreLiked) 
                                         Icons.Rounded.HeartBroken 
                                     else
-                                        Icons.Rounded.FavoriteBorder,
+                                        ImageVector.vectorResource(R.drawable.rounded_favorite_24),
                                     contentDescription = stringResource(
                                         if (allAreLiked) R.string.cd_unlike_all else R.string.cd_like_all
                                     )

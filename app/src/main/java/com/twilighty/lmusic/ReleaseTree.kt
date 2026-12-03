@@ -7,7 +7,7 @@ import timber.log.Timber
  * A release-optimized Timber Tree that:
  * - Only logs WARN, ERROR, and WTF (suppresses VERBOSE, DEBUG, and INFO)
  * - Strips method/line information for performance
- * - Could be extended to report errors to crash analytics (e.g., Firebase Crashlytics)
+ * - Errors are recorded locally for bug reports by [com.twilighty.lmusic.data.crash.ErrorReportingTree]
  */
 class ReleaseTree : Timber.Tree() {
     
@@ -27,9 +27,7 @@ class ReleaseTree : Timber.Tree() {
             Log.ASSERT -> Log.wtf(tag, message, t)
         }
         
-        // TODO: Optionally report errors to crash analytics
-        // if (priority >= Log.ERROR && t != null) {
-        //     FirebaseCrashlytics.getInstance().recordException(t)
-        // }
+        // Errors with a throwable are recorded for bug reports by ErrorReportingTree
+        // (data/crash/ErrorReporter.kt), planted next to this tree in every build.
     }
 }

@@ -61,8 +61,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,12 +74,10 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RoundedCorner
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -133,33 +129,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.twilighty.lmusic.R
-import com.twilighty.lmusic.data.backup.model.BackupSection
-import com.twilighty.lmusic.data.backup.model.BackupTransferProgressUpdate
-import com.twilighty.lmusic.data.backup.model.RestorePlan
 import com.twilighty.lmusic.data.preferences.AppThemeMode
 import com.twilighty.lmusic.presentation.components.PermissionIconCollage
 import com.twilighty.lmusic.presentation.components.BackupModuleSelectionDialog
 import com.twilighty.lmusic.presentation.components.subcomps.MaterialYouVectorDrawable
 import com.twilighty.lmusic.presentation.components.subcomps.SineWaveLine
-import com.twilighty.lmusic.presentation.components.FileExplorerDialog
-import com.twilighty.lmusic.presentation.viewmodel.DirectoryEntry
 import com.twilighty.lmusic.presentation.viewmodel.SetupEvent
 import com.twilighty.lmusic.presentation.viewmodel.SetupUiState
 import com.twilighty.lmusic.presentation.viewmodel.SetupViewModel
 import com.twilighty.lmusic.ui.theme.ExpTitleTypography
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
-import com.twilighty.lmusic.utils.StorageInfo
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 @OptIn(ExperimentalPermissionsApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -431,96 +415,6 @@ fun SetupScreen(
             isFullWidth = uiState.navBarStyle == "full_width"
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DirectorySelectionPage(
-    uiState: SetupUiState,
-    currentPath: File,
-    directoryChildren: List<DirectoryEntry>,
-    availableStorages: List<StorageInfo>,
-    selectedStorageIndex: Int,
-    isExplorerPriming: Boolean,
-    isExplorerReady: Boolean,
-    isCurrentDirectoryResolved: Boolean,
-    isAtRoot: Boolean,
-    explorerRoot: File,
-    onOpenExplorer: () -> Unit,
-    onNavigateTo: (File) -> Unit,
-    onNavigateUp: () -> Unit,
-    onRefresh: () -> Unit,
-    onPrimeExplorer: () -> Unit,
-    onSkip: () -> Unit,
-    onToggleAllowed: (File) -> Unit,
-    onSelectionFinished: () -> Unit,
-    onStorageSelected: (Int) -> Unit
-) {
-    var showDirectoryPicker by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-
-    val hasMediaPermission = uiState.mediaPermissionGranted
-    val canOpenDirectoryPicker = hasMediaPermission
-
-    LaunchedEffect(canOpenDirectoryPicker) {
-        if (canOpenDirectoryPicker) {
-            onPrimeExplorer()
-        }
-    }
-
-    PermissionPageLayout(
-        title = stringResource(R.string.setup_excluded_folders_title),
-        description = stringResource(R.string.setup_excluded_folders_description),
-        buttonText = stringResource(R.string.setup_choose_folders_ignore),
-        buttonEnabled = canOpenDirectoryPicker,
-        onGrantClicked = {
-            if (canOpenDirectoryPicker) {
-                showDirectoryPicker = true
-                onOpenExplorer()
-            } else {
-                Toast.makeText(context, context.getString(R.string.toast_grant_storage_first), Toast.LENGTH_SHORT).show()
-            }
-        },
-        icons = persistentListOf(
-            R.drawable.rounded_folder_24,
-            R.drawable.rounded_music_note_24,
-            R.drawable.rounded_create_new_folder_24,
-            R.drawable.rounded_folder_open_24,
-            R.drawable.rounded_audio_file_24
-        )
-    ) {
-        TextButton(onClick = onSkip) {
-            Text(stringResource(R.string.skip_for_now))
-        }
-    }
-
-    FileExplorerDialog(
-        visible = showDirectoryPicker,
-        currentPath = currentPath,
-        directoryChildren = directoryChildren,
-        availableStorages = availableStorages,
-        selectedStorageIndex = selectedStorageIndex,
-        isLoading = uiState.isLoadingDirectories,
-        isPriming = isExplorerPriming,
-        isReady = isExplorerReady,
-        isCurrentDirectoryResolved = isCurrentDirectoryResolved,
-        isAtRoot = isAtRoot,
-        rootDirectory = explorerRoot,
-        onNavigateTo = onNavigateTo,
-        onNavigateUp = onNavigateUp,
-        onNavigateHome = { onNavigateTo(explorerRoot) },
-        onToggleAllowed = onToggleAllowed,
-        onRefresh = onRefresh,
-        onStorageSelected = onStorageSelected,
-        onDone = {
-            onSelectionFinished()
-            showDirectoryPicker = false
-        },
-        onDismiss = {
-            onSelectionFinished()
-            showDirectoryPicker = false
-        }
-    )
 }
 
 sealed class SetupPage {
@@ -1579,274 +1473,6 @@ fun PermissionPageLayout(
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SetupRestoreDialog(
-    plan: RestorePlan,
-    inProgress: Boolean,
-    progress: BackupTransferProgressUpdate?,
-    onDismiss: () -> Unit,
-    onSelectionChanged: (Set<BackupSection>) -> Unit,
-    onConfirm: () -> Unit
-) {
-    val context = LocalContext.current
-    val dateText = remember(plan.manifest.createdAt) {
-        SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
-            .format(Date(plan.manifest.createdAt))
-    }
-    val availableModules = remember(plan.availableModules) {
-        plan.availableModules.toList().sortedBy { it.ordinal }
-    }
-
-    Dialog(
-        onDismissRequest = {
-            if (!inProgress) {
-                onDismiss()
-            }
-        },
-        properties = DialogProperties(
-            dismissOnBackPress = !inProgress,
-            dismissOnClickOutside = !inProgress,
-            usePlatformDefaultWidth = false
-        )
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest
-        ) {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                bottomBar = {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = onDismiss,
-                                enabled = !inProgress,
-                                modifier = Modifier.height(52.dp)
-                            ) {
-                                Text(stringResource(R.string.cancel))
-                            }
-                            Button(
-                                onClick = onConfirm,
-                                enabled = plan.selectedModules.isNotEmpty() && !inProgress,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(52.dp)
-                            ) {
-                                if (inProgress) {
-                                    LoadingIndicator(modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(stringResource(R.string.restoring))
-                                } else {
-                                    Icon(Icons.Rounded.Restore, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(stringResource(R.string.restore_selected))
-                                }
-                            }
-                        }
-                    }
-                }
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.setup_restore_backup_title),
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontFamily = GoogleSansRounded
-                        ),
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(R.string.setup_restore_backup_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.setup_modules_selected_format,
-                                    plan.selectedModules.size,
-                                    plan.availableModules.size
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = stringResource(R.string.setup_backup_created_format, dateText),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.setup_backup_from_version,
-                                    plan.manifest.appVersion.ifEmpty { context.getString(R.string.unknown_version) }
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (progress != null) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = progress.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = progress.detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                LinearProgressIndicator(
-                                    progress = { progress.progress },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    }
-
-                    if (plan.warnings.isNotEmpty()) {
-                        plan.warnings.forEach { warning ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = warning,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 12.dp)
-                    ) {
-                        items(availableModules) { section ->
-                            val detail = plan.moduleDetails[section]
-                            val selected = section in plan.selectedModules
-                            SetupRestoreSectionRow(
-                                section = section,
-                                detail = detail,
-                                selected = selected,
-                                enabled = !inProgress,
-                                onClick = {
-                                    val newSelection = if (selected) {
-                                        plan.selectedModules - section
-                                    } else {
-                                        plan.selectedModules + section
-                                    }
-                                    onSelectionChanged(newSelection)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SetupRestoreSectionRow(
-    section: BackupSection,
-    detail: com.twilighty.lmusic.data.backup.model.ModuleRestoreDetail?,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        color = if (selected) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        shape = RoundedCornerShape(22.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onClick() },
-                enabled = enabled
-            )
-
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(42.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(section.iconRes),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = section.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = section.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                text = detail?.entryCount?.let { "$it" } ?: "-",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
         }
     }
 }

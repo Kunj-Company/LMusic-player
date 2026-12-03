@@ -229,8 +229,12 @@ fun AlbumDetailScreen(
                                     },
                                     onShuffle = {
                                         if (songs.isNotEmpty()) {
-                                            val randomSong = songs.random()
-                                            playerViewModel.showAndPlaySong(randomSong, songs)
+                                            // A real shuffled queue, as on Artist and Playlist pages.
+                                            playerViewModel.playSongsShuffled(
+                                                songs,
+                                                album.title,
+                                                startAtZero = true
+                                            )
                                         }
                                     },
                                     enabled = songs.isNotEmpty()
@@ -253,7 +257,8 @@ fun AlbumDetailScreen(
                                     EnhancedSongListItem(
                                         song = song,
                                         isCurrentSong = stablePlayerState.currentSong?.id == song.id,
-                                        isPlaying = stablePlayerState.isPlaying,
+                                        // Only the current row is told about play/pause, so the other rows skip when it toggles.
+                                        isPlaying = stablePlayerState.currentSong?.id == song.id && stablePlayerState.isPlaying,
                                         showAlbumArt = false,
                                         onMoreOptionsClick = {
                                             playerViewModel.selectSongForInfo(song)

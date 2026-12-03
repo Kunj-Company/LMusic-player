@@ -37,14 +37,12 @@ import com.twilighty.lmusic.presentation.screens.AlbumDetailScreen
 import com.twilighty.lmusic.presentation.screens.AccountsScreen
 import com.twilighty.lmusic.presentation.screens.ArtistDetailScreen
 import com.twilighty.lmusic.presentation.screens.ArtistSettingsScreen
-import com.twilighty.lmusic.presentation.screens.DailyMixScreen
 import com.twilighty.lmusic.presentation.screens.EditTransitionScreen
 import com.twilighty.lmusic.presentation.screens.EasterEggScreen
 import com.twilighty.lmusic.presentation.screens.ExperimentalSettingsScreen
 import com.twilighty.lmusic.presentation.screens.GenreDetailScreen
 import com.twilighty.lmusic.presentation.screens.HomeScreen
 import com.twilighty.lmusic.presentation.screens.LibraryScreen
-import com.twilighty.lmusic.presentation.screens.MashupScreen
 import com.twilighty.lmusic.presentation.screens.NavBarCornerRadiusScreen
 import com.twilighty.lmusic.presentation.screens.PaletteStyleSettingsScreen
 import com.twilighty.lmusic.presentation.screens.PlaylistDetailScreen
@@ -73,8 +71,7 @@ fun AppNavigation(
     navController: NavHostController,
     paddingValues: PaddingValues,
     userPreferencesRepository: UserPreferencesRepository,
-    onSearchBarActiveChange: (Boolean) -> Unit,
-    onOpenSidebar: () -> Unit
+    onSearchBarActiveChange: (Boolean) -> Unit
 ) {
     var startDestination by remember { mutableStateOf<String?>(null) }
 
@@ -124,8 +121,7 @@ fun AppNavigation(
                     HomeScreen(
                         navController = navController, 
                         paddingValuesParent = paddingValues, 
-                        playerViewModel = playerViewModel,
-                        onOpenSidebar = onOpenSidebar
+                        playerViewModel = playerViewModel
                     )
                 }
             }
@@ -356,20 +352,6 @@ fun AppNavigation(
                 }
             }
             composable(
-                Screen.DailyMixScreen.route,
-                enterTransition = { enterTransition() },
-                exitTransition = { exitTransition() },
-                popEnterTransition = { popEnterTransition() },
-                popExitTransition = { popExitTransition() },
-            ) {
-                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    DailyMixScreen(
-                        playerViewModel = playerViewModel,
-                        navController = navController
-                    )
-                }
-            }
-            composable(
                 Screen.RecentlyPlayed.route,
                 enterTransition = { enterTransition() },
                 exitTransition = { exitTransition() },
@@ -445,17 +427,6 @@ fun AppNavigation(
                 }
             }
 
-            composable(
-                Screen.DJSpace.route,
-                enterTransition = { enterTransition() },
-                exitTransition = { exitTransition() },
-                popEnterTransition = { popEnterTransition() },
-                popExitTransition = { popExitTransition() },
-            ) {
-                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    MashupScreen()
-                }
-            }
             composable(
                 route = Screen.GenreDetail.route,
                 arguments = listOf(navArgument("genreId") { type = NavType.StringType }),
@@ -860,6 +831,20 @@ fun AppNavigation(
                     com.twilighty.lmusic.presentation.taste.TasteMatchScreen(
                         onBack = { navController.popBackStack() },
                         playerViewModel = playerViewModel,
+                        bottomInset = paddingValues.calculateBottomPadding()
+                    )
+                }
+            }
+            composable(
+                Screen.ReportProblem.route,
+                enterTransition = { enterTransition() },
+                exitTransition = { exitTransition() },
+                popEnterTransition = { popEnterTransition() },
+                popExitTransition = { popExitTransition() },
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    com.twilighty.lmusic.presentation.report.ReportProblemScreen(
+                        onBack = { navController.popBackStack() },
                         bottomInset = paddingValues.calculateBottomPadding()
                     )
                 }

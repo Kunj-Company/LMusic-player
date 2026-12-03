@@ -78,6 +78,8 @@ import androidx.navigation.NavController
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.preferences.UserPreferencesRepository
 import com.twilighty.lmusic.presentation.components.CollapsibleCommonTopBar
+import com.twilighty.lmusic.presentation.components.CollapsingTopBarHeight
+import com.twilighty.lmusic.presentation.components.belowCollapsingTopBar
 import com.twilighty.lmusic.presentation.components.ExpressiveTopBarContent
 import com.twilighty.lmusic.presentation.viewmodel.ArtistSettingsViewModel
 import kotlinx.coroutines.launch
@@ -165,12 +167,10 @@ fun DelimiterConfigScreen(
             .background(MaterialTheme.colorScheme.surface)
             .nestedScroll(nestedScrollConnection)
     ) {
-        val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
-
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = currentTopBarHeightDp + 8.dp, start = 16.dp, end = 16.dp, bottom = 100.dp),
+            modifier = Modifier.fillMaxSize().belowCollapsingTopBar(topBarHeight),
+            contentPadding = PaddingValues(top = 8.dp, start = 16.dp, end = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Current Delimiters
@@ -358,6 +358,8 @@ fun DelimiterConfigScreen(
             }
         }
 
+        // Only the bar reads the animated height, so only the bar recomposes while it collapses.
+        CollapsingTopBarHeight(topBarHeight) { currentTopBarHeightDp ->
         CollapsibleCommonTopBar(
             title = stringResource(R.string.path_delimiters_toolbar_title),
             collapseFraction = collapseFraction,
@@ -390,6 +392,7 @@ fun DelimiterConfigScreen(
                 }
             }
         )
+        }
 
         if (showResetDialog) {
             androidx.compose.material3.AlertDialog(

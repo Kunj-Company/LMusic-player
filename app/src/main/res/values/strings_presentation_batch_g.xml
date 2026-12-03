@@ -214,6 +214,10 @@ Backslash (\) can be used to escape character delimiters.</string>
     <string name="presentation_batch_g_lyrics_cd_options">Lyrics options</string>
     <string name="presentation_batch_g_streaming_title">Cloud Streaming</string>
     <string name="presentation_batch_g_streaming_subtitle">Stream music from your cloud accounts</string>
+    <!-- The sources sheet's current wording. New keys, so locales with only the old "cloud accounts"
+         translation fall back to this English text instead of keeping wording that is no longer true. -->
+    <string name="presentation_batch_g_music_sources_title">Music sources</string>
+    <string name="presentation_batch_g_music_sources_subtitle">Stream from YouTube Music, JioSaavn and your own servers</string>
     <string name="presentation_batch_g_sort_source">Source</string>
     <string name="presentation_batch_g_sort_order">Order</string>
     <string name="presentation_batch_g_sort_descending">Descending</string>

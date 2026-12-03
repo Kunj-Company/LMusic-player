@@ -49,7 +49,7 @@ val servicesSearchEntries: List<SettingsSearchEntry> = listOf(
         rowId = ROW_ACCOUNTS, pageId = PAGE_ID, title = "Accounts",
         keywords = listOf(
             "connected accounts", "linked services", "sign in", "log in", "login", "sign out",
-            "log out", "logout", "telegram", "google drive", "netease", "qq music", "navidrome",
+            "log out", "logout", "telegram", "netease", "qq music", "navidrome",
             "jellyfin", "youtube music", "jiosaavn",
         ),
     ),

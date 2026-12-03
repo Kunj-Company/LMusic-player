@@ -396,8 +396,8 @@ internal fun LiquidGlassNavBarBackdrop(
     hazeState: HazeState,
     colors: LiquidGlassNavBarColors,
     fullWidth: Boolean,
-    topCornerRadius: Dp,
-    bottomCornerRadius: Dp,
+    topCornerRadiusProvider: () -> Dp,
+    bottomCornerRadiusProvider: () -> Dp,
     modifier: Modifier = Modifier
 ) {
     val darkGlass = colors.background.luminance() < 0.5f
@@ -429,8 +429,8 @@ internal fun LiquidGlassNavBarBackdrop(
                 renderEffect = state.lensRenderEffect(
                     layer = this,
                     fullWidth = fullWidth,
-                    topRadius = topCornerRadius,
-                    bottomRadius = bottomCornerRadius,
+                    topRadius = topCornerRadiusProvider(),
+                    bottomRadius = bottomCornerRadiusProvider(),
                     darkGlass = darkGlass
                 )
             }

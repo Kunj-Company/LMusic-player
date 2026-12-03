@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.model.Lyrics
 import com.twilighty.lmusic.presentation.components.ToggleSegmentButton
-import com.twilighty.lmusic.presentation.components.player.BottomToggleRow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -74,13 +73,6 @@ fun LyricsMoreBottomSheet(
     onShowTranslationChange: (Boolean) -> Unit,
     onShowRomanizationChange: (Boolean) -> Unit,
     immersiveLyricsEnabled: Boolean,
-    // BottomToggleRow params
-    isShuffleEnabled: Boolean,
-    repeatMode: Int,
-    isFavoriteProvider: () -> Boolean,
-    onShuffleToggle: () -> Unit,
-    onRepeatToggle: () -> Unit,
-    onFavoriteToggle: () -> Unit,
     // Colors
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
@@ -481,30 +473,6 @@ fun LyricsMoreBottomSheet(
                         )
                     }
                 }
-            }
-            
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Playback Options
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    //.background(contentColor.copy(alpha = 0.08f))
-                    .padding(vertical = 0.dp, horizontal = 0.dp)
-            ) {
-                 BottomToggleRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(74.dp)
-                        .padding(horizontal = 20.dp),
-                    isShuffleEnabled = isShuffleEnabled,
-                    repeatMode = repeatMode,
-                    isFavoriteProvider = isFavoriteProvider,
-                    onShuffleToggle = onShuffleToggle,
-                    onRepeatToggle = onRepeatToggle,
-                    onFavoriteToggle = onFavoriteToggle
-                )
             }
         }
     }

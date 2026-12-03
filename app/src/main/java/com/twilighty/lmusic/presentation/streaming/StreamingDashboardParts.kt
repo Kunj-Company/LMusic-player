@@ -66,14 +66,19 @@ import com.twilighty.lmusic.presentation.yuyu.YuyuType
 
 /** What a row or card can do with a song or collection, shared by every shelf on the screen. */
 internal class StreamingRowActions<T : StreamingTrack, C : StreamingCollection>(
-    val currentSongId: String?,
-    val isPlaying: Boolean,
+    private val currentSongIdProvider: () -> String?,
+    private val isPlayingProvider: () -> Boolean,
     val songIdOf: (T) -> String,
     val play: (tracks: List<T>, start: T, queueName: String) -> Unit,
     val open: (C) -> Unit,
     val more: (T) -> Unit,
     val download: (T) -> Unit,
-)
+) {
+    // Read where a row is built, so one instance lasts the whole screen: a song change or
+    // play/pause then recomposes only the rows that show it, not every row holding these actions.
+    val currentSongId: String? get() = currentSongIdProvider()
+    val isPlaying: Boolean get() = isPlayingProvider()
+}
 
 /** Rows shown in a list shelf before "See all". */
 private const val COLLAPSED_ROWS = 4
@@ -163,10 +168,11 @@ internal fun <T : StreamingTrack, C : StreamingCollection> LazyListScope.streami
             if (asList) {
                 val shown = if (canExpand && !isExpanded) tracks.take(COLLAPSED_ROWS) else tracks
                 items(shown, key = { "$shelfKey-t-${it.key}" }, contentType = { "track-row" }) { track ->
+                    val isCurrent = actions.currentSongId == actions.songIdOf(track)
                     StreamingTrackRow(
                         track = track,
-                        isCurrent = actions.currentSongId == actions.songIdOf(track),
-                        isPlaying = actions.isPlaying,
+                        isCurrent = isCurrent,
+                        isPlaying = isCurrent && actions.isPlaying,
                         onClick = { actions.play(tracks, track, queueName) },
                         onMore = { actions.more(track) },
                         onDownload = { actions.download(track) },

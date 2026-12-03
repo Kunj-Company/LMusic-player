@@ -35,8 +35,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -199,7 +199,13 @@ fun UnifiedPlayerSheetV2(
     val currentQueueSourceName = playerUiSheetSlice.currentQueueSourceName
     val preparingSongId = playerUiSheetSlice.preparingSongId
 
-    val currentSheetContentState by playerViewModel.sheetState.collectAsStateWithLifecycle()
+    val currentSheetContentStateState = playerViewModel.sheetState.collectAsStateWithLifecycle()
+    val currentSheetContentState by currentSheetContentStateState
+    // For everything below this host that only needs the state now and then: read through this,
+    // the sheet state flipping does not recompose it.
+    val currentSheetStateProvider = remember(currentSheetContentStateState) {
+        { currentSheetContentStateState.value }
+    }
     val predictiveBackCollapseProgress by playerViewModel.predictiveBackCollapseFraction.collectAsStateWithLifecycle()
     val predictiveBackSwipeEdge by playerViewModel.predictiveBackSwipeEdge.collectAsStateWithLifecycle()
     val prewarmFullPlayer = rememberPrewarmFullPlayer(infrequentPlayerState.currentSong?.id)
@@ -409,15 +415,15 @@ fun UnifiedPlayerSheetV2(
         showPlayerContentArea = showPlayerContentArea,
         currentSheetContentState = currentSheetContentState
     )
-    val canHandlePlayerBack by remember(
-        sheetBackAndDragState.predictiveBackEnabled,
-        showQueueSheet,
-        castSheetState.showCastSheet
-    ) {
-        derivedStateOf {
-            sheetBackAndDragState.predictiveBackEnabled &&
-                !showQueueSheet &&
-                !castSheetState.showCastSheet
+    // Read inside PlayerSheetPredictiveBackHandler: the drag flag in it flips on the first and last
+    // frame of every sheet drag, and reading it here recomposed this whole host on those frames.
+    val showQueueSheetState = rememberUpdatedState(showQueueSheet)
+    val showCastSheetState = rememberUpdatedState(castSheetState.showCastSheet)
+    val canHandlePlayerBackProvider = remember(sheetBackAndDragState) {
+        {
+            sheetBackAndDragState.predictiveBackEnabledProvider() &&
+                !showQueueSheetState.value &&
+                !showCastSheetState.value
         }
     }
     val velocityTracker = remember { VelocityTracker() }
@@ -465,7 +471,7 @@ fun UnifiedPlayerSheetV2(
     )
 
     PlayerSheetPredictiveBackHandler(
-        enabled = canHandlePlayerBack,
+        enabledProvider = canHandlePlayerBackProvider,
         playerViewModel = playerViewModel,
         sheetCollapsedTargetY = sheetCollapsedTargetY,
         sheetExpandedTargetY = sheetExpandedTargetY,
@@ -529,7 +535,9 @@ fun UnifiedPlayerSheetV2(
     val playerAreaBackground = sheetThemeState.playerAreaBackground
     // Elevation is only visible in the mini/collapsed state (expansion < 0.18).
     // miniReadyAlpha fades the shadow in during the initial song-appear animation.
-    val visualCardShadowElevation by remember(showQueueSheet, miniReadyAlpha) {
+    // Kept as State and read in the layer block below: it flips when the sheet starts and stops
+    // moving, and reading it here recomposed this whole host on the second frame of every open.
+    val visualCardShadowElevationState = remember(showQueueSheet, miniReadyAlpha) {
         derivedStateOf {
             if (
                 showQueueSheet ||
@@ -558,7 +566,7 @@ fun UnifiedPlayerSheetV2(
         overallSheetTopCornerRadiusProvider = overallSheetTopCornerRadiusProvider,
         playerContentActualBottomRadiusProvider = playerContentActualBottomRadiusProvider,
         useSmoothCorners = useSmoothCorners,
-        isDragging = sheetBackAndDragState.isDragging,
+        isDraggingProvider = sheetBackAndDragState.isDraggingProvider,
         onAnimateSheet = { targetExpanded, animationSpec, initialVelocity ->
             if (animationSpec == null) {
                 animatePlayerSheet(targetExpanded = targetExpanded)
@@ -585,6 +593,11 @@ fun UnifiedPlayerSheetV2(
         "LMusic player sheet ${currentSheetContentState.name.lowercase()} " +
             (infrequentPlayerState.currentSong?.title ?: "")
     }
+
+    // [0] = the sheet's full width in px, written by the content area's layout below and read by the
+    // full player's (which is measured after it, in the same pass).
+    val sheetFullWidthPx = remember { intArrayOf(0) }
+    val sheetFullWidthPxProvider = remember(sheetFullWidthPx) { { sheetFullWidthPx[0] } }
 
     Surface(
         modifier = Modifier
@@ -616,6 +629,7 @@ fun UnifiedPlayerSheetV2(
                                     .toInt().coerceAtLeast(0)
                                 val innerWidth = (constraints.maxWidth - startPaddingPx - endPaddingPx)
                                     .coerceAtLeast(0)
+                                sheetFullWidthPx[0] = constraints.maxWidth
                                 val placeable = measurable.measure(
                                     constraints.copy(
                                         minWidth = innerWidth,
@@ -647,17 +661,18 @@ fun UnifiedPlayerSheetV2(
                                 alpha = miniReadyAlpha * (1f - dismissFraction)
                                 transformOrigin = TransformOrigin(0.5f, 1f)
                             }
-                            .then(
-                                if (visualCardShadowElevation > 0.dp) {
-                                    Modifier.shadow(
-                                        elevation = visualCardShadowElevation,
-                                        shape = sheetInteractionState.playerShadowShape,
-                                        clip = false
-                                    )
+                            // Same as Modifier.shadow(elevation, shape, clip = false), with the
+                            // elevation read here instead of in composition.
+                            .graphicsLayer {
+                                val elevationPx = visualCardShadowElevationState.value.toPx()
+                                shadowElevation = elevationPx
+                                shape = if (elevationPx > 0f) {
+                                    sheetInteractionState.playerShadowShape
                                 } else {
-                                    Modifier
+                                    RectangleShape
                                 }
-                            )
+                                clip = false
+                            }
                             .background(
                                 color = playerAreaBackground,
                                 shape = sheetInteractionState.playerShadowShape
@@ -693,10 +708,11 @@ fun UnifiedPlayerSheetV2(
                             fullPlayerVisualState = fullPlayerVisualState,
                             containerHeight = containerHeight,
                             currentQueueSourceName = currentQueueSourceName,
-                            currentSheetContentState = currentSheetContentState,
+                            currentSheetStateProvider = currentSheetStateProvider,
                             carouselStyle = carouselStyle,
                             fullPlayerLoadingTweaks = fullPlayerLoadingTweaks,
                             isSheetDragGestureActiveProvider = sheetBackAndDragState.isDraggingPlayerAreaProvider,
+                            sheetFullWidthPxProvider = sheetFullWidthPxProvider,
                             miniContentOffsetXProvider = { offsetAnimatable.value },
                             miniContentWidthPx = screenWidthPx,
                             playerViewModel = playerViewModel,

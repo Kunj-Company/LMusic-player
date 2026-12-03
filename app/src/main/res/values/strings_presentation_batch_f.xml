@@ -121,7 +121,7 @@
     <string name="presentation_batch_f_exp_progress_bar_title">Progress bar</string>
     <string name="presentation_batch_f_exp_progress_bar_subtitle">Delay the timeline and time labels until expansion completes.</string>
     <string name="presentation_batch_f_exp_playback_controls_title">Playback controls</string>
-    <string name="presentation_batch_f_exp_playback_controls_subtitle">Delay play/pause, seek, and favorite controls.</string>
+    <string name="presentation_batch_f_exp_playback_controls_subtitle">Delay play/pause, seek, and like controls.</string>
     <string name="presentation_batch_f_exp_delay_all_active_hint">All delayed components are active. Disable \"Delay everything\" to customize each part.</string>
     <string name="presentation_batch_f_exp_step2_placeholders_header">Step 2 · Configure placeholder behavior</string>
     <string name="presentation_batch_f_exp_use_placeholders_title">Use placeholders for delayed items</string>

@@ -108,8 +108,9 @@ fun WavyMusicSlider(
     )
 
     // FASE CONDICIONAL: si la onda no se muestra, no hay transición infinita ni invalidaciones.
+    // The phase is read where the wave is drawn, so each animation frame only redraws the track
+    // instead of recomposing the whole slider.
     val phaseShiftAnim = remember { Animatable(0f) }
-    val phaseShift = phaseShiftAnim.value
 
     LaunchedEffect(shouldShowWave, waveAnimationDuration) {
         if (shouldShowWave && waveAnimationDuration > 0) {
@@ -268,6 +269,7 @@ fun WavyMusicSlider(
                                         .coerceAtLeast(1.2f)
                                         .coerceAtMost(trackHeightPx)
 
+                                    val phaseShift = phaseShiftAnim.value
                                     fun yAt(x: Float): Float {
                                         val s = sin(waveFrequency * x + phaseShift)
                                         return (localCenterY + waveAmplitudePxInternal * s)

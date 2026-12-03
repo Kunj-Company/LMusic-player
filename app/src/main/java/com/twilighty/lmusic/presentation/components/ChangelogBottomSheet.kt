@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -28,14 +27,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -61,8 +62,16 @@ data class ChangelogVersion(
     val sections: List<ChangelogSection>
 )
 
-@Composable
-private fun changelogVersions(): List<ChangelogVersion> = listOf(
+// Plain data: built once, not on every recomposition of the sheet.
+private val changelogVersions: List<ChangelogVersion> = listOf(
+    ChangelogVersion(
+        version = "1.5.1",
+        date = "2026-12-03",
+        sections = listOf(
+            ChangelogSection(R.string.presentation_batch_g_changelog_sec_highlights, R.array.lmusic_changelog_151_highlights),
+            ChangelogSection(R.string.presentation_batch_g_changelog_sec_improvements, R.array.lmusic_changelog_151_improvements)
+        )
+    ),
     ChangelogVersion(
         version = "1.5.0",
         date = "2026-12-03",
@@ -119,7 +128,7 @@ fun ChangelogBottomSheet(
 ) {
     val context = LocalContext.current
     val changelogUrl = "https://github.com/twilighty-abhi/lmusic-player/releases"
-    val changelog = changelogVersions()
+    val changelog = changelogVersions
 
     val fabCornerRadius = 16.dp
 
@@ -159,11 +168,29 @@ fun ChangelogBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
                 contentPadding = PaddingValues(bottom = 120.dp)
             ) {
-                items(changelog, key = { it.version }) { version ->
-                    ChangelogVersionItem(version = version)
+                // One lazy item per version header and per card, not one per version: a whole
+                // version (two cards, up to twelve paragraphs) composed and measured in a single
+                // frame as it scrolled in. The paddings keep the old spacing: 24 dp between
+                // versions, 16 dp under a header, 14 dp between cards.
+                changelog.forEachIndexed { versionIndex, version ->
+                    item(key = "${version.version}_header", contentType = "version_header") {
+                        ChangelogVersionHeader(
+                            version = version,
+                            modifier = Modifier.padding(top = if (versionIndex == 0) 0.dp else 24.dp)
+                        )
+                    }
+                    version.sections.forEachIndexed { sectionIndex, section ->
+                        item(
+                            key = "${version.version}_section_$sectionIndex",
+                            contentType = "version_section"
+                        ) {
+                            Box(modifier = Modifier.padding(top = if (sectionIndex == 0) 16.dp else 14.dp)) {
+                                ChangelogCategory(section = section)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -214,20 +241,28 @@ fun ChangelogBottomSheet(
 }
 
 @Composable
+private fun ChangelogVersionHeader(version: ChangelogVersion, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        VersionBadge(versionNumber = version.version)
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = version.date,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 fun ChangelogVersionItem(version: ChangelogVersion) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            VersionBadge(versionNumber = version.version)
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = version.date,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        ChangelogVersionHeader(version = version)
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             version.sections.forEach { section ->
@@ -239,7 +274,13 @@ fun ChangelogVersionItem(version: ChangelogVersion) {
 
 @Composable
 fun ChangelogCategory(section: ChangelogSection) {
-    val items = stringArrayResource(section.itemsRes).toList()
+    // Read and parse the bullets once per section, not on every recomposition: this used to load the
+    // string array, compile a Regex and build an AnnotatedString per bullet each time.
+    val resources = LocalResources.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val items = remember(resources, section.itemsRes, linkColor) {
+        resources.getStringArray(section.itemsRes).map { item -> changelogItemText(item, linkColor) }
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -269,31 +310,8 @@ fun ChangelogCategory(section: ChangelogSection) {
                             .size(8.dp)
                             .background(MaterialTheme.colorScheme.primary, CircleShape)
                     )
-                    val linkColor = MaterialTheme.colorScheme.primary
-                    val annotatedText = buildAnnotatedString {
-                        val mentionRegex = Regex("@(\\w+)")
-                        var lastIndex = 0
-                        mentionRegex.findAll(item).forEach { match ->
-                            append(item.substring(lastIndex, match.range.first))
-                            val username = match.groupValues[1]
-                            withLink(
-                                LinkAnnotation.Url(
-                                    url = "https://github.com/$username",
-                                    styles = TextLinkStyles(
-                                        style = SpanStyle(color = linkColor)
-                                    )
-                                )
-                            ) {
-                                append(match.value)
-                            }
-                            lastIndex = match.range.last + 1
-                        }
-                        if (lastIndex < item.length) {
-                            append(item.substring(lastIndex))
-                        }
-                    }
                     Text(
-                        text = annotatedText,
+                        text = item,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -305,6 +323,48 @@ fun ChangelogCategory(section: ChangelogSection) {
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                     )
                 }
+            }
+        }
+    }
+}
+
+/** A run of changelog text: plain, or an `@username` mention that links to GitHub. */
+internal data class ChangelogTextPart(val text: String, val mentionUsername: String? = null)
+
+private val changelogMentionRegex = Regex("@(\\w+)")
+
+/** Splits a changelog bullet into plain text and `@username` mentions, in order. */
+internal fun splitChangelogMentions(item: String): List<ChangelogTextPart> {
+    val parts = ArrayList<ChangelogTextPart>()
+    var lastIndex = 0
+    changelogMentionRegex.findAll(item).forEach { match ->
+        if (match.range.first > lastIndex) {
+            parts += ChangelogTextPart(item.substring(lastIndex, match.range.first))
+        }
+        parts += ChangelogTextPart(match.value, mentionUsername = match.groupValues[1])
+        lastIndex = match.range.last + 1
+    }
+    if (lastIndex < item.length) {
+        parts += ChangelogTextPart(item.substring(lastIndex))
+    }
+    return parts
+}
+
+private fun changelogItemText(item: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
+    splitChangelogMentions(item).forEach { part ->
+        val username = part.mentionUsername
+        if (username == null) {
+            append(part.text)
+        } else {
+            withLink(
+                LinkAnnotation.Url(
+                    url = "https://github.com/$username",
+                    styles = TextLinkStyles(
+                        style = SpanStyle(color = linkColor)
+                    )
+                )
+            ) {
+                append(part.text)
             }
         }
     }

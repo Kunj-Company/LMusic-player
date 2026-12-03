@@ -4,6 +4,17 @@
 
 Read `.notes/README.md` first when it exists. It holds decisions and their reasons, the 1.5.0 change log, release and signing steps (the local signing key location, versionCode rules, how CI publishes releases), device-testing lessons, how parallel sessions shared this checkout, and open follow-ups. Add to it when you make a decision worth remembering; never put passwords or keys in it.
 
+## Git and GitHub workflow (always follow)
+
+- **Issue first:** every piece of work has a GitHub issue (`gh issue create`, labels `bug`, `enhancement`, `task`, …) saying the problem and when it's done. A release gets its own `task` issue with a checklist.
+- **Branch per piece of work** from `main`: `feature/…`, `fix/…`, `refactor/…`, `docs/…`, `chore/release-X.Y.Z`. Never commit straight to `main`.
+- **Small, manageable commits**, one logical change each, in Conventional Commits form: `type(scope): summary` (`feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `chore`, `test`), then a blank line and a short body saying why. Split big changes by area; a commit that touches 75 files is too big. Don't add attribution lines.
+- **Pull request for every branch**, with a Summary and a Testing section. A PR into `main` says `Closes #N`; PRs into an integration branch say `Part of #N` (GitHub closes issues only on merges into the default branch).
+- **Releases with several branches:** create `integration/X.Y.Z` from `main`, merge each branch into it by PR, resolve conflicts on the feature branch (merge the integration branch into it), add `chore/release-X.Y.Z` (version in `gradle.properties`, in-app changelog in `ChangelogBottomSheet` + `strings_lmusic_changelog.xml`, `release-notes/vX.Y.Z.md`), then PR `integration/X.Y.Z` → `main`.
+- **Before merging into `main`:** the merged tree builds and passes `:app:testDebugUnitTest` and `:wear:testDebugUnitTest`, and the signed APK built from it has been tested on a phone.
+- **GitHub release:** `gh release create vX.Y.Z LMusic-X.Y.Z.apk --notes-file release-notes/vX.Y.Z.md`. CI (`build-release.yml`) publishes a release by itself on a push to `main` when the version has no release yet; to ship a locally built and tested APK instead, disable "Build & Release LMusic" and "Launch test (emulator)" for the merge (`gh workflow disable`), put `[skip ci]` in merge subjects, and re-enable both afterwards.
+- Push branches others may have seen only with `--force-with-lease`. Ask the owner before pushing, merging into `main` or publishing a release unless they already said to.
+
 ## Build and test (Windows)
 
 - `minSdk` is 33 (Android 13) on the phone and 26 (Wear OS 2) on the watch, `shared` and `streaming`. It was 35 after the rebrand, but lint's `NewApi` check at 33 found no unguarded Android 14/15 calls (2026-10-20). Rerun that check before using any new platform API.
@@ -104,7 +115,7 @@ An in-app DSP (biquads on PCM in the Media3 processor chain) replaced the `andro
 
 - **Media3 skips custom audio processors in float output (hi-res input) and under offload or passthrough.** So while the equalizer is on, `DualPlayerEngine.buildPlayer` turns float output and offload off. Hi-Fi mode's float output only applies with the equalizer off.
 - **`LMusicDspProcessor` must be last in `LMusicAudioProcessorChain`** (16-bit in, float out). Media3 hands the chain 16-bit PCM and `SilenceSkippingAudioProcessor` accepts nothing else. Unsupported input returns `NOT_SET` (inactive); throwing would fail playback.
-- One chain, one processor and one `DspEngine` per ExoPlayer (A and B). The engine releases the processors when it rebuilds players. Mashup decks (`DeckController`) have no equalizer.
+- One chain, one processor and one `DspEngine` per ExoPlayer (A and B). The engine releases the processors when it rebuilds players.
 - The pipeline is fixed when a player is built, so switching the equalizer rebuilds both players (`DualPlayerEngine.setEqualizerEnabled`, deferred during a crossfade). `MusicService` forwards `EqualizerController.state.enabled`; the engine's first build reads `EqualizerStore.readEnabledHint` (a SharedPreferences copy) because the DataStore loads later. With the equalizer off the processor is inactive and the pipeline is the old one.
 - `data/dsp` is plain Kotlin with no Android imports (JVM tests, and it can move to `shared/` for the watch).
 - State is one JSON `EqualizerState` in the `lmusic_equalizer` DataStore (`EqualizerStore`), backed up by the EQUALIZER section. The first load migrates the old keys from the `settings` store once (`LegacyEqualizerMigration`) and removes them.

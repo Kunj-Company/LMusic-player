@@ -117,7 +117,7 @@
     <string name="widget_garden_2x2_desc">Your listening garden</string>
     <string name="widget_now_playing_2x1_desc">Now playing: cover and play/pause</string>
     <string name="widget_album_art_desc">Large album art with controls</string>
-    <string name="widget_queue_4x3_desc">Up next: tap a song to play it</string>
+    <string name="widget_queue_4x3_desc">Queue: tap a song to play it</string>
     <string name="widget_lofi_focus_2x2_desc">Lofi and focus timer</string>
     <string name="widget_stats_2x2_desc">Today\'s listening time and streak</string>
     <string name="widget_recent_4x2_desc">Recently played: tap to play</string>
@@ -189,8 +189,8 @@
     <string name="player_only_first_n_albums_queued">Only the first %1$d albums were queued</string>
     <string name="player_albums_queued_format">%1$d albums queued (%2$d songs)</string>
     <string name="player_could_not_queue_albums">Could not queue selected albums</string>
-    <string name="player_all_songs_already_in_favorites">All songs already in favorites</string>
-    <string name="player_no_songs_were_in_favorites">No songs were in favorites</string>
+    <string name="player_all_songs_already_in_favorites">All songs are already liked</string>
+    <string name="player_no_songs_were_in_favorites">None of these songs were liked</string>
     <string name="player_creating_zip">Creating ZIP file…</string>
     <string name="player_share_zip_failed_format">Failed to share: %1$s</string>
     <string name="player_cannot_delete_currently_playing">Cannot delete currently playing song</string>

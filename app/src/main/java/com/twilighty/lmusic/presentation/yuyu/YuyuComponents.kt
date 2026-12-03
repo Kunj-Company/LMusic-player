@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -243,6 +244,8 @@ fun YuyuChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: Painter? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val bg = if (selected) Yuyu.ink else Yuyu.canvas
     val fg = if (selected) Yuyu.onInk else Yuyu.text
@@ -253,7 +256,18 @@ fun YuyuChip(
             .clip(YuyuShapes.pill)
             .background(bg)
             .then(if (!selected) Modifier.border(1.dp, Yuyu.borderStrong, YuyuShapes.pill) else Modifier)
-            .clickable(role = Role.Tab, onClick = { haptics.selection(); onClick() })
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        role = Role.Tab,
+                        onLongClickLabel = onLongClickLabel,
+                        onLongClick = onLongClick,
+                        onClick = { haptics.selection(); onClick() }
+                    )
+                } else {
+                    Modifier.clickable(role = Role.Tab, onClick = { haptics.selection(); onClick() })
+                }
+            )
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
