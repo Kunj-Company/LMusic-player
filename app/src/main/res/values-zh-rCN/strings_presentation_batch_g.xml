@@ -281,12 +281,6 @@
     <string name="presentation_batch_g_cd_selected">已选中</string>
     <string name="presentation_batch_g_changelog_title">更新日志</string>
     <string name="presentation_batch_g_changelog_view_github">在 GitHub 上查看</string>
-    <string name="presentation_batch_g_presets_saved_title">已保存预设</string>
-    <string name="presentation_batch_g_presets_empty">还没有保存任何自定义预设。</string>
-    <string name="presentation_batch_g_presets_cd_unpin">取消置顶</string>
-    <string name="presentation_batch_g_presets_cd_pin">置顶</string>
-    <string name="presentation_batch_g_presets_cd_rename">重命名</string>
-    <string name="presentation_batch_g_presets_cd_delete">删除</string>
     <string name="presentation_batch_g_beta_sheet_version">测试版 0.6.0</string>
     <string name="presentation_batch_g_beta_sheet_welcome_title">欢迎使用 LMusic 0.6.0-beta</string>
     <string name="presentation_batch_g_beta_sheet_welcome_body">这个测试版现已聚焦于稳定性、性能和跨设备播放，同时带来多项重要的新集成。</string>

@@ -130,15 +130,6 @@
         <item>2020년대</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">프리셋 초기화</string>
-    <string name="presentation_batch_e_reset_presets_message">프리셋 순서와 표시 여부가 기본값으로 복원됩니다. 계속하시겠습니까?</string>
-    <string name="presentation_batch_e_manage_presets_title">프리셋 관리</string>
-    <string name="presentation_batch_e_presets_drag_hint">드래그하여 순서 변경 • 눈 아이콘을 눌러 표시/숨기기</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">기본값으로 초기화</string>
-    <string name="presentation_batch_e_cd_visible">표시됨</string>
-    <string name="presentation_batch_e_cd_hidden">숨겨짐</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Daily Mix 구축 방식</string>
     <string name="presentation_batch_e_daily_mix_how_body">Daily Mix는 귀하가 즐겨찾는 곡과 가장 많이 재생한 곡을 기반으로 만들어집니다. 또한 새로운 음악을 발견할 수 있도록 귀하가 좋아하는 아티스트와 장르의 트랙도 추가됩니다.</string>

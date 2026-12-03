@@ -136,15 +136,6 @@
         <item>2020-е</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">Сбросить пресеты</string>
-    <string name="presentation_batch_e_reset_presets_message">Это восстановит стандартный порядок и видимость пресетов. Продолжить?</string>
-    <string name="presentation_batch_e_manage_presets_title">Управление пресетами</string>
-    <string name="presentation_batch_e_presets_drag_hint">Перетаскивайте для порядка • Нажмите на иконку глаза для скрытия</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">Сброс по умолчанию</string>
-    <string name="presentation_batch_e_cd_visible">Видимый</string>
-    <string name="presentation_batch_e_cd_hidden">Скрытый</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Как строится ваш Daily Mix</string>
     <string name="presentation_batch_e_daily_mix_how_body">Ваш Daily Mix создается на основе ваших любимых и наиболее часто прослушиваемых песен. Мы также добавляем треки исполнителей и жанров, которые вам нравятся, чтобы вы могли открывать для себя новую музыку.</string>

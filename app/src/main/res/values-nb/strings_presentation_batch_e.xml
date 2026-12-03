@@ -132,15 +132,6 @@
         <item>2020-tallet</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">Nullstill forhåndsinnstillinger</string>
-    <string name="presentation_batch_e_reset_presets_message">Dette vil gjenopprette standard rekkefølge og synlighet. Fortsette?</string>
-    <string name="presentation_batch_e_manage_presets_title">Administrer forhåndsinnstillinger</string>
-    <string name="presentation_batch_e_presets_drag_hint">Dra for å endre rekkefølge • Trykk på øyet for å vise/skjule</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">Nullstill til standard</string>
-    <string name="presentation_batch_e_cd_visible">Synlig</string>
-    <string name="presentation_batch_e_cd_hidden">Skjult</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Hvordan din Daily Mix bygges</string>
     <string name="presentation_batch_e_daily_mix_how_body">Din Daily Mix bygges fra dine favoritter og mest spilte sanger. Vi legger også til spor fra artister og sjangere du liker, slik at du kan oppdage ny musikk.</string>

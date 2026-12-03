@@ -55,7 +55,7 @@ import com.twilighty.lmusic.presentation.screens.SearchScreen
 import com.twilighty.lmusic.presentation.screens.StatsScreen
 import com.twilighty.lmusic.presentation.screens.SettingsScreen
 import com.twilighty.lmusic.presentation.screens.SettingsCategoryScreen
-import com.twilighty.lmusic.presentation.screens.EqualizerScreen
+import com.twilighty.lmusic.presentation.equalizer.EqualizerScreen
 import com.twilighty.lmusic.presentation.viewmodel.PlayerViewModel
 import com.twilighty.lmusic.presentation.viewmodel.PlaylistViewModel
 import kotlinx.coroutines.flow.first

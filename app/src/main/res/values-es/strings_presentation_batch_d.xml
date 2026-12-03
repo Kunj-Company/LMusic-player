@@ -63,32 +63,6 @@
     <string name="presentation_batch_d_mashup_deck_2">Plato 2</string>
     <string name="presentation_batch_d_mashup_select_song_title">Elegir una canción</string>
 
-    <!-- EqualizerScreen -->
-    <string name="presentation_batch_d_eq_change_view_mode_cd">Cambiar modo de vista</string>
-    <string name="presentation_batch_d_eq_disable_cd">Desactivar ecualizador</string>
-    <string name="presentation_batch_d_eq_enable_cd">Activar ecualizador</string>
-    <string name="presentation_batch_d_eq_edit_tab_title">Editar</string>
-    <string name="presentation_batch_d_eq_edit_presets_cd">Editar preajustes</string>
-    <string name="presentation_batch_d_eq_custom_preset_cd">Preajuste personalizado</string>
-    <string name="presentation_batch_d_eq_presets_cd">Preajustes</string>
-    <string name="presentation_batch_d_action_update">Actualizar</string>
-    <string name="presentation_batch_d_eq_bass_boost">Refuerzo de graves</string>
-    <string name="presentation_batch_d_eq_virtualizer">Virtualizador</string>
-    <string name="presentation_batch_d_eq_loudness">Sonoridad</string>
-    <string name="presentation_batch_d_eq_effect_not_supported">No compatible</string>
-    <string name="presentation_batch_d_eq_effect_not_supported_device">No compatible con este dispositivo</string>
-    <string name="presentation_batch_d_eq_volume">Volumen</string>
-    <string name="presentation_batch_d_eq_frequency_response">Respuesta en frecuencia</string>
-    <string name="presentation_batch_d_eq_unit_hz">Hz</string>
-    <string name="presentation_batch_d_eq_band_bass">Graves</string>
-    <string name="presentation_batch_d_eq_band_low_mids">Medios graves</string>
-    <string name="presentation_batch_d_eq_band_high_mids">Medios agudos</string>
-    <string name="presentation_batch_d_eq_band_treble">Agudos</string>
-    <string name="presentation_batch_d_eq_band_bass_low">Graves / bajos</string>
-    <string name="presentation_batch_d_eq_band_mid_high">Medios / agudos</string>
-    <string name="presentation_batch_d_eq_page_n">Página %1$d</string>
-    <string name="presentation_batch_d_eq_reset_duration_cd">Restablecer duración</string>
-
     <!-- EditTransitionScreen -->
     <string name="presentation_batch_d_transition_snackbar_using_global">Usando valores globales</string>
     <string name="presentation_batch_d_transition_snackbar_saved">Cambios guardados</string>
