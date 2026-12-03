@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="lmusic_changelog_151_highlights">
+        <item>Report a problem: open a prefilled GitHub bug report from Settings › About, with a preview of exactly what is sent.</item>
+        <item>Smoother full player and bottom sheets, and a tidier Library header with the tab picker in the title row.</item>
+    </string-array>
+    <string-array name="lmusic_changelog_151_improvements">
+        <item>Errors that used to be lost are now recorded on your phone so they can be attached to a report. Passwords, tokens, links and file names are removed first.</item>
+        <item>Crash reports open the right GitHub page.</item>
+        <item>Album and genre Shuffle really shuffle, and labels are clearer: Like, Queue, Play next.</item>
+        <item>Removed features that did nothing or had no way in: the side drawer, DJ Mashup, the old Daily Mix page and the Google Drive placeholder.</item>
+    </string-array>
     <string-array name="lmusic_changelog_150_highlights">
         <item>A new built-in equalizer that works the same on every phone and output, with per-device profiles.</item>
         <item>Redesigned YouTube Music and JioSaavn pages, and YouTube Music sign-in that works.</item>
