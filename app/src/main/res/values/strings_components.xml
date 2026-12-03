@@ -6,6 +6,8 @@
     <string name="cd_favorite">Favorite</string>
     <string name="cd_play">Play</string>
     <string name="cd_pause">Pause</string>
+    <string name="cd_previous_track">Previous</string>
+    <string name="cd_next_track">Next</string>
     <string name="widget_tap_to_play">Tap to play</string>
     <string name="widget_preview_song_title">Song title</string>
     <string name="widget_preview_artist">Artist</string>
