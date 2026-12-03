@@ -246,7 +246,8 @@
     <string name="settings2_player_palette_style_desc">How colours are picked from album art. Opens a live preview.</string>
     <string name="settings2_player_artwork">Artwork</string>
     <string name="settings2_player_carousel">Artwork carousel</string>
-    <string name="settings2_player_carousel_desc">How much of the next cover shows beside the current one.</string>
+    <string name="settings2_player_carousel_desc">How the cover looks and moves when you swipe it or the song changes.</string>
+    <string name="settings2_player_carousel_zoom_blur">Zoom and blur between songs</string>
     <string name="settings2_player_carousel_one_cover">One cover</string>
     <string name="settings2_player_carousel_peek_next">Peek at next cover</string>
     <string name="settings2_player_carousel_peek_two">Peek at two covers</string>
