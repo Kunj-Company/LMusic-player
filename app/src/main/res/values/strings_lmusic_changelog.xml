@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="lmusic_changelog_153_highlights">
+        <item>Anthropic (Claude) is now an AI provider: add your Anthropic API key in Settings › AI to create playlists with Claude.</item>
+    </string-array>
+    <string-array name="lmusic_changelog_153_fixes">
+        <item>The AI playlist creator works again with Gemini. It failed on every request before.</item>
+        <item>When AI playlist creation fails, the dialog stays open and says which provider failed and why, instead of blaming the API key.</item>
+        <item>When a Gemini model is busy, LMusic tries Gemini\'s default model instead of failing, and the error is shown on screen.</item>
+        <item>OpenRouter keys are recognised, and outdated Gemini and OpenRouter models are replaced with current ones.</item>
+    </string-array>
     <string-array name="lmusic_changelog_152_highlights">
         <item>Changing songs in the full player now zooms and blurs between covers, like opening and closing an app on iPhone. Swipe the artwork sideways or use next and previous.</item>
     </string-array>
