@@ -3,7 +3,6 @@ package com.twilighty.lmusic.presentation.yuyu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Celebration
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -64,8 +60,6 @@ fun YuyuHomeHeader(
     onWhatsNewClick: () -> Unit,
     onSourcesClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onPartyClick: (() -> Unit)? = null,
-    onLofiClick: (() -> Unit)? = null,
 ) {
     val greeting = remember { greetingForNow() }
     YuyuTopBar(
@@ -84,20 +78,6 @@ fun YuyuHomeHeader(
                 contentDescription = "Music sources",
                 onClick = onSourcesClick
             )
-            if (onLofiClick != null) {
-                YuyuIconButton(
-                    imageVector = androidx.compose.material.icons.Icons.Rounded.Headphones,
-                    contentDescription = "Lofi",
-                    onClick = onLofiClick
-                )
-            }
-            if (onPartyClick != null) {
-                YuyuIconButton(
-                    imageVector = androidx.compose.material.icons.Icons.Rounded.Celebration,
-                    contentDescription = "Party queue",
-                    onClick = onPartyClick
-                )
-            }
         }
     )
 }
@@ -268,84 +248,6 @@ fun YuyuCoverCard(
     }
 }
 
-/**
- * "Continue listening": the current (or last) song with art, title, artist, a thin
- * progress line and a play / pause button. [progress] is read in the draw phase only,
- * so position updates don't recompose the card.
- */
-@Composable
-fun YuyuContinueListeningCard(
-    song: Song,
-    isPlaying: Boolean,
-    progress: () -> Float,
-    onPlayPause: () -> Unit,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val accent = Yuyu.accent
-    val track = Yuyu.emphasis
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(YuyuShapes.lg)
-            .background(Yuyu.canvas)
-            .border(1.dp, Yuyu.border, YuyuShapes.lg)
-            .clickable(onClick = onOpen)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            YuyuArt(
-                model = song.albumArtUriString,
-                title = song.album.ifBlank { song.title },
-                size = 56.dp,
-                shape = YuyuShapes.md
-            )
-            Column(Modifier.weight(1f)) {
-                YuyuOverline(if (isPlaying) "Now playing" else "Continue listening")
-                Text(song.title, style = YuyuType.title, color = Yuyu.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.displayArtist, style = YuyuType.meta, color = Yuyu.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Yuyu.ink)
-                    .clickable(role = Role.Button, onClick = onPlayPause),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Resume",
-                    tint = Yuyu.onInk,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp)
-                .height(4.dp)
-                .drawBehind {
-                    val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2, size.height / 2)
-                    drawRoundRect(color = track, cornerRadius = radius)
-                    val fraction = progress().coerceIn(0f, 1f)
-                    if (fraction > 0f) {
-                        drawRoundRect(
-                            color = accent,
-                            size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height),
-                            cornerRadius = radius
-                        )
-                    }
-                }
-        )
-    }
-}
-
 private val mixTintIndex = listOf(0, 1, 2, 3)
 
 /** "Made for you": horizontal row of mix cards. Tapping a card plays the mix. */
@@ -354,10 +256,8 @@ fun YuyuMadeForYouRow(
     mixes: List<MadeForYouMix>,
     onMixClick: (MadeForYouMix) -> Unit,
     modifier: Modifier = Modifier,
-    // TODO: AI mixes appended here — pass generated mixes and they render after the rule-based ones.
-    extraMixes: List<MadeForYouMix> = emptyList(),
 ) {
-    val all = remember(mixes, extraMixes) { (mixes + extraMixes).filter { it.songs.isNotEmpty() } }
+    val all = remember(mixes) { mixes.filter { it.songs.isNotEmpty() } }
     if (all.isEmpty()) return
     Column(modifier) {
         YuyuSectionHeader(title = "Made for you", modifier = Modifier.padding(horizontal = 16.dp))
@@ -424,14 +324,11 @@ fun YuyuTopArtistsRow(
     artists: List<YuyuHomeArtist>,
     onArtistClick: (YuyuHomeArtist) -> Unit,
     modifier: Modifier = Modifier,
-    onSeeAll: (() -> Unit)? = null,
 ) {
     if (artists.isEmpty()) return
     Column(modifier) {
         YuyuSectionHeader(
             title = "Your top artists",
-            actionLabel = if (onSeeAll != null) "Stats" else null,
-            onAction = onSeeAll,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         Spacer(Modifier.height(12.dp))

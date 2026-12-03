@@ -1,18 +1,17 @@
 package com.twilighty.lmusic.presentation.screens
 
 import com.twilighty.lmusic.presentation.navigation.navigateSafely
-import com.twilighty.lmusic.presentation.navigation.navigateSafelyReplacing
+import com.twilighty.lmusic.presentation.settings.SettingsPage
+import com.twilighty.lmusic.presentation.settings.openSettingsPage
 import com.twilighty.lmusic.presentation.navigation.navigateToTopLevelSafely
 
 import android.content.Intent
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,36 +22,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeExtendedFloatingActionButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,22 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
@@ -85,17 +63,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.model.OfflineSongFilter
 import com.twilighty.lmusic.data.model.Song
-import com.twilighty.lmusic.data.preferences.CollagePattern
-import com.twilighty.lmusic.presentation.components.AlbumArtCollage
-import com.twilighty.lmusic.presentation.components.BetaInfoBottomSheet
-import com.twilighty.lmusic.presentation.components.Beta05CleanInstallDisclaimerDialog
 import com.twilighty.lmusic.presentation.components.ChangelogBottomSheet
 import com.twilighty.lmusic.presentation.netease.dashboard.NeteaseDashboardViewModel
 import com.twilighty.lmusic.presentation.ytmusic.dashboard.YouTubeMusicDashboardViewModel
 import com.twilighty.lmusic.presentation.jellyfin.dashboard.JellyfinDashboardViewModel
 import com.twilighty.lmusic.presentation.navidrome.dashboard.NavidromeDashboardViewModel
 import com.twilighty.lmusic.presentation.qqmusic.dashboard.QqMusicDashboardViewModel
-import com.twilighty.lmusic.presentation.components.DailyMixSection
 import com.twilighty.lmusic.presentation.yuyu.YuyuHomeHeader
 import com.twilighty.lmusic.presentation.yuyu.YuyuMixTile
 import com.twilighty.lmusic.presentation.yuyu.YuyuRecentlyPlayedRow
@@ -105,16 +78,11 @@ import com.twilighty.lmusic.presentation.yuyu.YuyuHomeViewModel
 import com.twilighty.lmusic.presentation.yuyu.YuyuMadeForYouRow
 import com.twilighty.lmusic.presentation.yuyu.YuyuSongCoverRow
 import com.twilighty.lmusic.presentation.yuyu.YuyuTopArtistsRow
-import com.twilighty.lmusic.presentation.components.HomeOptionsBottomSheet
 import com.twilighty.lmusic.presentation.components.MiniPlayerHeight
 import com.twilighty.lmusic.presentation.components.NavBarContentHeight
-import com.twilighty.lmusic.presentation.components.RecentlyPlayedSection
 import com.twilighty.lmusic.presentation.components.RecentlyPlayedSectionMinSongsToShow
-import com.twilighty.lmusic.presentation.components.SmartImage
-import com.twilighty.lmusic.presentation.components.StatsOverviewCard
 import com.twilighty.lmusic.presentation.model.collectRecentlyPlayedSongIds
 import com.twilighty.lmusic.presentation.model.mapRecentlyPlayedSongs
-import com.twilighty.lmusic.presentation.components.subcomps.PlayingEqIcon
 import com.twilighty.lmusic.presentation.navigation.Screen
 import com.twilighty.lmusic.presentation.components.StreamingProviderSheet
 import com.twilighty.lmusic.presentation.telegram.auth.TelegramLoginActivity
@@ -127,7 +95,6 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import androidx.compose.ui.res.stringResource
 
@@ -148,8 +115,7 @@ fun HomeScreen(
     jellyfinViewModel: JellyfinDashboardViewModel = hiltViewModel(),
     youTubeMusicViewModel: YouTubeMusicDashboardViewModel = hiltViewModel(),
     jioSaavnViewModel: com.twilighty.lmusic.presentation.jiosaavn.dashboard.JioSaavnDashboardViewModel = hiltViewModel(),
-    yuyuHomeViewModel: YuyuHomeViewModel = hiltViewModel(),
-    onOpenSidebar: () -> Unit
+    yuyuHomeViewModel: YuyuHomeViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     // DETECTAR MODO BENCHMARK
@@ -157,7 +123,6 @@ fun HomeScreen(
         (context as? android.app.Activity)?.intent?.getBooleanExtra("is_benchmark", false) ?: false
     }
     val statsViewModel: StatsViewModel = hiltViewModel()
-    val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     // Your mix and Daily mix are local only: added files and downloads, never streams.
     val allDailyMixSongs by playerViewModel.dailyMixSongs.collectAsStateWithLifecycle()
     val allCuratedYourMixSongs by playerViewModel.yourMixSongs.collectAsStateWithLifecycle()
@@ -268,7 +233,6 @@ fun HomeScreen(
 
 
     // Yuyu Home data: "Made for you" rule-based mixes, recently added, top artists.
-    val showClassicSections by yuyuHomeViewModel.showClassicSections.collectAsStateWithLifecycle()
     val recentlyAddedSongs by yuyuHomeViewModel.recentlyAdded.collectAsStateWithLifecycle()
     val favouriteSongs by yuyuHomeViewModel.favourites.collectAsStateWithLifecycle()
     val smartMixes by yuyuHomeViewModel.smartMixes.collectAsStateWithLifecycle()
@@ -281,16 +245,13 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val madeForYouMixes = remember(dailyMixSongs, favouriteSongs, recentlyAddedSongs, forgottenFavourites) {
+    val madeForYouMixes = remember(dailyMixSongs, favouriteSongs, forgottenFavourites) {
         buildList {
             if (dailyMixSongs.isNotEmpty()) add(
                 MadeForYouMix("daily", "Daily mix", "${dailyMixSongs.size} songs picked for today", dailyMixSongs)
             )
             if (favouriteSongs.isNotEmpty()) add(
-                MadeForYouMix("favourites", "Favourites", "Your liked songs", favouriteSongs)
-            )
-            if (recentlyAddedSongs.isNotEmpty()) add(
-                MadeForYouMix("recently_added", "Recently added", "New in your library", recentlyAddedSongs)
+                MadeForYouMix("favourites", "Liked songs", "Everything you have liked", favouriteSongs)
             )
             if (forgottenFavourites.isNotEmpty()) add(
                 MadeForYouMix("forgotten", "Forgotten favourites", "Not played in a month", forgottenFavourites)
@@ -301,14 +262,10 @@ fun HomeScreen(
     // Padding inferior si hay canción en reproducción
     val bottomPadding = if (currentSong != null) MiniPlayerHeight else 0.dp
 
-    var showOptionsBottomSheet by remember { mutableStateOf(false) }
+    // Written here, read only inside the two sheet hosts at the bottom: opening or closing a sheet must
+    // not recompose the whole Home screen (see HomeStreamingProviderSheetHost).
     var showChangelogBottomSheet by remember { mutableStateOf(false) }
-    var showBetaInfoBottomSheet by remember { mutableStateOf(false) }
     var showStreamingProviderSheet by remember { mutableStateOf(false) }
-    var cleanInstallDisclaimerDismissedThisSession by rememberSaveable { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
-    val betaSheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
     LocalContext.current
 
     val homeStatsOverview by statsViewModel.homeOverview.collectAsStateWithLifecycle()
@@ -319,17 +276,8 @@ fun HomeScreen(
     }
 
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
-    val scrollThresholdPx = remember(density) { with(density) { 180.dp.toPx() } }
-    val isScrolledPastThreshold = remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThresholdPx }
-    }
 
     // Drawer state for sidebar
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    // The old "Beta 0.5.0 clean install" notice was for the upstream app; LMusic never shows it.
-    @Suppress("UNUSED_VARIABLE") val unusedDisclaimerState = cleanInstallDisclaimerDismissedThisSession
-    val shouldShowCleanInstallDisclaimer = false
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -362,7 +310,7 @@ fun HomeScreen(
                 if (showUpdateBanner) item(key = "update_banner") { com.twilighty.lmusic.presentation.update.UpdateBanner() }
                 if (showFoldersNotice) item(key = "folders_migrated_notice") {
                     com.twilighty.lmusic.presentation.folders.FoldersMigratedNotice(
-                        onReview = { navController.navigateSafely(Screen.SettingsCategory.createRoute("library")) }
+                        onReview = { navController.openSettingsPage(SettingsPage.LIBRARY) }
                     )
                 }
 
@@ -408,76 +356,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Classic sections (album collage + Daily Mix), behind
-                // Settings › Appearance › "Show classic Home sections".
-                if (showClassicSections && yourMixSongs.isNotEmpty()) {
-                    item(
-                        key = "album_art_collage",
-                        contentType = "album_art_collage"
-                    ) {
-                        val basePattern = settingsUiState.collagePattern
-                        val isAutoRotate = settingsUiState.collageAutoRotate
-                        val patterns = remember { CollagePattern.entries }
-
-                        val activePattern = if (isAutoRotate) {
-                            var rotationIndex by rememberSaveable { mutableIntStateOf(-1) }
-                            LaunchedEffect(Unit) { rotationIndex++ }
-                            remember(rotationIndex) {
-                                patterns[rotationIndex.coerceAtLeast(0) % patterns.size]
-                            }
-                        } else {
-                            basePattern
-                        }
-
-                        AlbumArtCollage(
-                            modifier = Modifier.fillMaxWidth(),
-                            songs = yourMixSongs,
-                            padding = 14.dp,
-                            height = 400.dp,
-                            pattern = activePattern,
-                            onSongClick = { song ->
-                                if (usesFallbackHomeMix) {
-                                    playerViewModel.showAndPlaySongFromLibrary(song, queueName = "Your Mix")
-                                } else {
-                                    playerViewModel.showAndPlaySong(song, yourMixSongs, "Your Mix")
-                                }
-                            }
-                        )
-                    }
-                }
-
-                if (showClassicSections && dailyMixSongs.isNotEmpty()) {
-                    item(
-                        key = "daily_mix_section",
-                        contentType = "daily_mix_section"
-                    ) {
-                        DailyMixSection(
-                            songs = dailyMixSongs,
-                            onClickOpen = {
-                                navController.navigateSafely(Screen.DailyMixScreen.route)
-                            },
-                            onNavigateToAlbum = { song ->
-                                navController.navigateSafelyReplacing(
-                                    route = Screen.AlbumDetail.createRoute(song.albumId),
-                                    patternToPop = Screen.AlbumDetail.route
-                                )
-                            },
-                            onNavigateToArtist = { song ->
-                                navController.navigateSafelyReplacing(
-                                    route = Screen.ArtistDetail.createRoute(song.artistId),
-                                    patternToPop = Screen.ArtistDetail.route
-                                )
-                            },
-                            onNavigateToGenre = { song ->
-                                song.genre?.let {
-                                    navController.navigateSafely(Screen.GenreDetail.createRoute(java.net.URLEncoder.encode(it, "UTF-8")))
-                                }
-                            },
-                            playerViewModel = playerViewModel
-                        )
-                    }
-                }
-
                 item(key = "spaces", contentType = "spaces") {
                     com.twilighty.lmusic.presentation.yuyu.YuyuSpacesRow(
                         onLofi = { navController.navigateSafely(Screen.Lofi.route) },
@@ -494,7 +372,6 @@ fun HomeScreen(
                         YuyuMadeForYouRow(
                             // On-device smart mixes lead the row when the smart layer is on.
                             mixes = smartMixes + madeForYouMixes,
-                            extraMixes = emptyList(),
                             onMixClick = { mix ->
                                 mix.songs.firstOrNull()?.let { first ->
                                     playerViewModel.playSongs(
@@ -577,43 +454,61 @@ fun HomeScreen(
             }
         }
     }
-    if (showOptionsBottomSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showOptionsBottomSheet = false },
-            sheetState = sheetState
-        ) {
-            HomeOptionsBottomSheet(
-                onNavigateToMashup = {
-                    scope.launch {
-                        sheetState.hide()
-                    }.invokeOnCompletion {
-                        if (!sheetState.isVisible) {
-                            showOptionsBottomSheet = false
-                            navController.navigateSafely(Screen.DJSpace.route)
-                        }
-                    }
-                }
-            )
-        }
+    HomeChangelogSheetHost(
+        isVisible = { showChangelogBottomSheet },
+        onDismissRequest = { showChangelogBottomSheet = false }
+    )
+    HomeStreamingProviderSheetHost(
+        isVisible = { showStreamingProviderSheet },
+        onDismissRequest = { showStreamingProviderSheet = false },
+        navController = navController,
+        neteaseViewModel = neteaseViewModel,
+        qqMusicViewModel = qqMusicViewModel,
+        navidromeViewModel = navidromeViewModel,
+        jellyfinViewModel = jellyfinViewModel,
+        youTubeMusicViewModel = youTubeMusicViewModel,
+        jioSaavnViewModel = jioSaavnViewModel
+    )
+}
+
+/**
+ * Hosts the "What's new" sheet. [isVisible] is read here and not in [HomeScreen], so showing or hiding
+ * the sheet recomposes only this function.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeChangelogSheetHost(
+    isVisible: () -> Boolean,
+    onDismissRequest: () -> Unit
+) {
+    if (!isVisible()) return
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState()
+    ) {
+        ChangelogBottomSheet()
     }
-    if (showChangelogBottomSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showChangelogBottomSheet = false },
-            sheetState = sheetState
-        ) {
-            ChangelogBottomSheet()
-        }
-    }
-    if (showBetaInfoBottomSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showBetaInfoBottomSheet = false },
-            sheetState = betaSheetState,
-            //contentWindowInsets = { WindowInsets.statusBars.only(WindowInsets.statusBars) }
-        ) {
-            BetaInfoBottomSheet()
-        }
-    }
-    if (showStreamingProviderSheet) {
+}
+
+/**
+ * Hosts the music sources sheet. [isVisible] is read here and not in [HomeScreen]: read up there, each
+ * flip of the flag recomposed all of Home in the frame the sheet was added, and again in the frame it
+ * was removed at the end of a swipe.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeStreamingProviderSheetHost(
+    isVisible: () -> Boolean,
+    onDismissRequest: () -> Unit,
+    navController: NavController,
+    neteaseViewModel: NeteaseDashboardViewModel,
+    qqMusicViewModel: QqMusicDashboardViewModel,
+    navidromeViewModel: NavidromeDashboardViewModel,
+    jellyfinViewModel: JellyfinDashboardViewModel,
+    youTubeMusicViewModel: YouTubeMusicDashboardViewModel,
+    jioSaavnViewModel: com.twilighty.lmusic.presentation.jiosaavn.dashboard.JioSaavnDashboardViewModel
+) {
+    if (isVisible()) {
         val isNeteaseLoggedIn by neteaseViewModel.isLoggedIn.collectAsStateWithLifecycle()
         val isQqMusicLoggedIn by qqMusicViewModel.isLoggedIn.collectAsStateWithLifecycle()
         val isNavidromeLoggedIn by navidromeViewModel.isLoggedIn.collectAsStateWithLifecycle()
@@ -621,7 +516,7 @@ fun HomeScreen(
         val isYouTubeMusicLoggedIn by youTubeMusicViewModel.isLoggedIn.collectAsStateWithLifecycle()
         val isJioSaavnLoggedIn by jioSaavnViewModel.isLoggedIn.collectAsStateWithLifecycle()
         StreamingProviderSheet(
-            onDismissRequest = { showStreamingProviderSheet = false },
+            onDismissRequest = onDismissRequest,
             isNeteaseLoggedIn = isNeteaseLoggedIn,
             onNavigateToNeteaseDashboard = {
                 navController.navigateSafely(Screen.NeteaseDashboard.route)
@@ -645,16 +540,6 @@ fun HomeScreen(
             isJioSaavnLoggedIn = isJioSaavnLoggedIn,
             onNavigateToJioSaavnDashboard = {
                 navController.navigateSafely(Screen.JioSaavnDashboard.route)
-            }
-        )
-    }
-    if (shouldShowCleanInstallDisclaimer) {
-        Beta05CleanInstallDisclaimerDialog(
-            onDismiss = { dontShowAgain ->
-                cleanInstallDisclaimerDismissedThisSession = true
-                if (dontShowAgain) {
-                    settingsViewModel.setBeta05CleanInstallDisclaimerDismissed(true)
-                }
             }
         )
     }
@@ -760,202 +645,5 @@ private fun YourMixEmptyPlaceholder(
                 Text(text = stringResource(R.string.home_empty_placeholder_refresh))
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun YourMixHeader(
-    song: String,
-    isShuffleEnabled: Boolean = false,
-    onPlayShuffled: () -> Unit
-) {
-    val buttonCorners = 68.dp
-    val colors = MaterialTheme.colorScheme
-
-    val titleStyle = rememberYourMixTitleStyle()
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(256.dp)
-            .padding(16.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 48.dp, start = 12.dp)
-        ) {
-            // Your Mix Title
-            Text(
-                text = stringResource(R.string.home_your_mix_title),
-                style = titleStyle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-            )
-
-            // Artist/Song subtitle
-            Text(
-                text = song,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-        // Play Button - color changes based on shuffle state
-        LargeExtendedFloatingActionButton(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp),
-            onClick = onPlayShuffled,
-            containerColor = if (isShuffleEnabled) colors.primary else colors.tertiaryContainer,
-            contentColor = if (isShuffleEnabled) colors.onPrimary else colors.onTertiaryContainer,
-            shape = AbsoluteSmoothCornerShape(
-                cornerRadiusTL = buttonCorners,
-                smoothnessAsPercentTR = 60,
-                cornerRadiusBR = buttonCorners,
-                smoothnessAsPercentTL = 60,
-                cornerRadiusBL = buttonCorners,
-                smoothnessAsPercentBR = 60,
-                cornerRadiusTR = buttonCorners,
-                smoothnessAsPercentBL = 60,
-            )
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.rounded_shuffle_24),
-                contentDescription = stringResource(R.string.cd_shuffle_play),
-                modifier = Modifier.size(36.dp)
-            )
-        }
-    }
-}
-
-
-// SongListItem (modificado para aceptar parámetros individuales)
-@Composable
-fun SongListItemFavs(
-    modifier: Modifier = Modifier,
-    cardCorners: Dp = 12.dp,
-    title: String,
-    artist: String,
-    albumArtUrl: String?,
-    isPlaying: Boolean,
-    isCurrentSong: Boolean,
-    onClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val containerColor = if (isCurrentSong) colors.primaryContainer.copy(alpha = 0.46f) else colors.surfaceContainer
-    val contentColor = if (isCurrentSong) colors.primary else colors.onSurface
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(cardCorners),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(12.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(0.9f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SmartImage(
-                    model = albumArtUrl,
-                    contentDescription = stringResource(R.string.cd_album_art_for_title, title),
-                    contentScale = ContentScale.Crop,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.size(48.dp)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
-                        color = contentColor,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = artist, style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor.copy(alpha = 0.7f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            if (isCurrentSong) {
-                PlayingEqIcon(
-                    modifier = Modifier
-                        .weight(0.1f)
-                        .padding(start = 8.dp)
-                        .size(width = 18.dp, height = 16.dp), // similar al tamaño del ícono
-                    color = colors.primary,
-                    isPlaying = isPlaying  // o conectalo a tu estado real de reproducción
-                )
-            }
-        }
-    }
-}
-
-// Wrapper Composable for SongListItemFavs to isolate state observation
-@androidx.annotation.OptIn(UnstableApi::class)
-@Composable
-fun SongListItemFavsWrapper(
-    song: Song,
-    playerViewModel: PlayerViewModel,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Collect the stablePlayerState once
-    val stablePlayerState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
-
-    // Derive isThisSongPlaying using remember
-    val isThisSongPlaying = remember(song.id, stablePlayerState.currentSong?.id, stablePlayerState.isPlaying) {
-        song.id == stablePlayerState.currentSong?.id
-    }
-
-    // Call the presentational composable
-    SongListItemFavs(
-        modifier = modifier,
-        cardCorners = 0.dp,
-        title = song.title,
-        artist = song.displayArtist,
-        albumArtUrl = song.albumArtUriString,
-        isPlaying = stablePlayerState.isPlaying,
-        isCurrentSong = song.id == stablePlayerState.currentSong?.id,
-        onClick = onClick
-    )
-}
-
-
-@OptIn(ExperimentalTextApi::class)
-@Composable
-private fun rememberYourMixTitleStyle(): TextStyle {
-    return remember {
-        TextStyle(
-            fontFamily = FontFamily(
-                Font(
-                    resId = R.font.bricolage_variable,
-                    weight = FontWeight.ExtraBold,
-                    variationSettings = FontVariation.Settings(
-                        FontVariation.weight(800),
-                        FontVariation.width(100f),
-                        FontVariation.Setting("opsz", 72f)
-                    )
-                )
-            ),
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 60.sp,
-            lineHeight = 58.sp,
-            letterSpacing = (-0.035).em
-        )
     }
 }
