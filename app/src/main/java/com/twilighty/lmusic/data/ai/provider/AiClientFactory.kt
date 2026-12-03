@@ -52,7 +52,7 @@ class AiClientFactory @Inject constructor() {
             AiProvider.OPENROUTER -> GenericOpenAiClient(
                 apiKey = apiKey,
                 baseUrl = "https://openrouter.ai/api/v1",
-                defaultModelId = "google/gemini-2.0-flash-lite-preview-02-05:free",
+                defaultModelId = "openrouter/free",
                 providerName = "OpenRouter"
             )
         }
