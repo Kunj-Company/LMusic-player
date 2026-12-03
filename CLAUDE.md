@@ -93,3 +93,16 @@ It uses JioSaavn's web API (`www.jiosaavn.com/api.php?__call=…&api_version=4&c
 - Text comes HTML-escaped (`&quot;`), numbers come as strings or numbers, images at 150x150 (`JioSaavnParsers.artwork` asks for 500x500). Lyrics are plain (`lyrics.getLyrics`, `<br>` lines), tried after the synced lyrics API.
 - Downloads are tagged `.m4a` (taglib) in `Music/LMusic/JioSaavn`. Settings › Playback › JioSaavn has stream and download quality (320/160/96 kbps, `jiosaavn_settings`).
 - `JioSaavnLiveTest` hits JioSaavn and only runs with `JIOSAAVN_LIVE=1`.
+
+## Equalizer (`data/dsp`, `data/equalizer`, `presentation/equalizer`)
+
+An in-app DSP (biquads on PCM in the Media3 processor chain) replaced the `android.media.audiofx` wrapper in 2026-12.
+
+- **Media3 skips custom audio processors in float output (hi-res input) and under offload or passthrough.** So while the equalizer is on, `DualPlayerEngine.buildPlayer` turns float output and offload off. Hi-Fi mode's float output only applies with the equalizer off.
+- **`LMusicDspProcessor` must be last in `LMusicAudioProcessorChain`** (16-bit in, float out). Media3 hands the chain 16-bit PCM and `SilenceSkippingAudioProcessor` accepts nothing else. Unsupported input returns `NOT_SET` (inactive); throwing would fail playback.
+- One chain, one processor and one `DspEngine` per ExoPlayer (A and B). The engine releases the processors when it rebuilds players. Mashup decks (`DeckController`) have no equalizer.
+- The pipeline is fixed when a player is built, so switching the equalizer rebuilds both players (`DualPlayerEngine.setEqualizerEnabled`, deferred during a crossfade). `MusicService` forwards `EqualizerController.state.enabled`; the engine's first build reads `EqualizerStore.readEnabledHint` (a SharedPreferences copy) because the DataStore loads later. With the equalizer off the processor is inactive and the pipeline is the old one.
+- `data/dsp` is plain Kotlin with no Android imports (JVM tests, and it can move to `shared/` for the watch).
+- State is one JSON `EqualizerState` in the `lmusic_equalizer` DataStore (`EqualizerStore`), backed up by the EQUALIZER section. The first load migrates the old keys from the `settings` store once (`LegacyEqualizerMigration`) and removes them.
+- `EqualizerController` is the only writer: live edits (`updateProfile`) save after 300 ms, `commitEdit` makes an undo step. Per-output profiles are keyed by `OutputRoute.key` (`OutputRouteMonitor`; Bluetooth and USB by product name, never the address). It is bypassed while casting.
+- The UI's Bass / Mid / Treble are macros over the graphic gains (`ToneMacro`), not separate state.
