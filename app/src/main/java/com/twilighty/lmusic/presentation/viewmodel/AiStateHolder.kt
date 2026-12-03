@@ -11,6 +11,7 @@ import com.twilighty.lmusic.data.ai.SongMetadata
 import com.twilighty.lmusic.data.ai.AiSystemPromptType
 import com.twilighty.lmusic.data.ai.provider.AiProviderException
 import com.twilighty.lmusic.data.preferences.PlaylistPreferencesRepository
+import com.twilighty.lmusic.data.model.OfflineSongFilter
 import com.twilighty.lmusic.data.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -251,7 +252,8 @@ class AiStateHolder @Inject constructor(
         val currentDailyMixSongs = dailyMixStateHolder.dailyMixSongs.value
 
         scope.launch {
-            val allSongs = allSongsProvider?.invoke() ?: emptyList()
+            // The Daily Mix is local only, so the refined mix draws from songs on the phone.
+            val allSongs = OfflineSongFilter.filter(allSongsProvider?.invoke() ?: emptyList())
             val favoriteIds = favoriteSongIdsProvider?.invoke() ?: emptySet()
             if (prompt.isBlank()) {
                 toastEmitter?.invoke(context.getString(R.string.ai_prompt_empty))

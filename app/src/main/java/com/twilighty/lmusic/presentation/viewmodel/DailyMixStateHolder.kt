@@ -1,6 +1,7 @@
 package com.twilighty.lmusic.presentation.viewmodel
 
 import com.twilighty.lmusic.data.DailyMixManager
+import com.twilighty.lmusic.data.model.OfflineSongFilter
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.data.preferences.UserPreferencesRepository
 import com.twilighty.lmusic.data.repository.MusicRepository
@@ -40,6 +41,8 @@ class DailyMixStateHolder @Inject constructor(
 ) {
     private var scope: CoroutineScope? = null
     private var updateJob: Job? = null
+    @Volatile
+    private var lastFavoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>? = null
 
     private val _dailyMixSongs = MutableStateFlow<ImmutableList<Song>>(persistentListOf())
     val dailyMixSongs: StateFlow<ImmutableList<Song>> = _dailyMixSongs.asStateFlow()
@@ -68,21 +71,30 @@ class DailyMixStateHolder @Inject constructor(
      * Uses getAllSongsOnce() to load songs on-demand instead of keeping a permanent subscription.
      */
     fun updateDailyMix(favoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>) {
+        lastFavoriteSongIdsFlow = favoriteSongIdsFlow
         updateJob?.cancel()
         updateJob = scope?.launch(Dispatchers.IO) {
+            // Mixes use only music on the phone (added files and downloads), never streams.
             val allSongs = musicRepository.getAllSongsOnce()
-            if (allSongs.isNotEmpty()) {
+            val localSongs = OfflineSongFilter.filter(allSongs)
+            if (localSongs.isNotEmpty()) {
                 val favoriteIds = favoriteSongIdsFlow.first()
 
                 // Generate daily mix
-                val mix = dailyMixManager.generateDailyMix(allSongs, favoriteIds)
+                val mix = OfflineSongFilter.filter(dailyMixManager.generateDailyMix(localSongs, favoriteIds))
                 _dailyMixSongs.value = mix.toImmutableList()
                 userPreferencesRepository.saveDailyMixSongIds(mix.map { it.id })
 
                 // Generate your mix
-                val yourMix = dailyMixManager.generateYourMix(allSongs, favoriteIds)
+                val yourMix = OfflineSongFilter.filter(dailyMixManager.generateYourMix(localSongs, favoriteIds))
                 _yourMixSongs.value = yourMix.toImmutableList()
                 userPreferencesRepository.saveYourMixSongIds(yourMix.map { it.id })
+            } else if (allSongs.isNotEmpty()) {
+                // Only cloud songs in the library: show no mix rather than one made of streams.
+                _dailyMixSongs.value = persistentListOf()
+                _yourMixSongs.value = persistentListOf()
+                userPreferencesRepository.saveDailyMixSongIds(emptyList())
+                userPreferencesRepository.saveYourMixSongIds(emptyList())
             } else {
                 _yourMixSongs.value = persistentListOf()
             }
@@ -105,7 +117,11 @@ class DailyMixStateHolder @Inject constructor(
                     // Maintain persisted order
                     val songMap = songs.associateBy { it.id }
                     val orderedSongs = dailyMixIds.mapNotNull { songMap[it] }
-                    _dailyMixSongs.value = orderedSongs.toImmutableList()
+                    val localSongs = OfflineSongFilter.filter(orderedSongs)
+                    _dailyMixSongs.value = localSongs.toImmutableList()
+                    if (localSongs.size != orderedSongs.size) {
+                        dropCloudSongsFromPersistedMix { saveDailyMixSongIds(localSongs.map { it.id }) }
+                    }
                 }
             }
         }
@@ -120,9 +136,29 @@ class DailyMixStateHolder @Inject constructor(
                 if (songs.isNotEmpty()) {
                     val songMap = songs.associateBy { it.id }
                     val orderedSongs = yourMixIds.mapNotNull { songMap[it] }
-                    _yourMixSongs.value = orderedSongs.toImmutableList()
+                    val localSongs = OfflineSongFilter.filter(orderedSongs)
+                    _yourMixSongs.value = localSongs.toImmutableList()
+                    if (localSongs.size != orderedSongs.size) {
+                        dropCloudSongsFromPersistedMix { saveYourMixSongIds(localSongs.map { it.id }) }
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * A mix saved by an older version held cloud songs: save it without them and clear the last
+     * update time so the next [checkAndUpdateIfNeeded] builds a fresh local-only mix. When the
+     * favourites flow is already known, rebuild right away.
+     */
+    private suspend fun dropCloudSongsFromPersistedMix(
+        saveCleaned: suspend UserPreferencesRepository.() -> Unit
+    ) {
+        userPreferencesRepository.saveCleaned()
+        userPreferencesRepository.saveLastDailyMixUpdateTimestamp(0L)
+        lastFavoriteSongIdsFlow?.let { favorites ->
+            updateDailyMix(favorites)
+            userPreferencesRepository.saveLastDailyMixUpdateTimestamp(System.currentTimeMillis())
         }
     }
 
@@ -140,6 +176,7 @@ class DailyMixStateHolder @Inject constructor(
      * Check if daily mix needs updating (new day) and update if so.
      */
     fun checkAndUpdateIfNeeded(favoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>) {
+        lastFavoriteSongIdsFlow = favoriteSongIdsFlow
         scope?.launch {
             val lastUpdate = userPreferencesRepository.lastDailyMixUpdateFlow.first()
             val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
@@ -158,9 +195,10 @@ class DailyMixStateHolder @Inject constructor(
      * Set the daily mix songs directly (used for AI-generated mixes).
      */
     fun setDailyMixSongs(songs: List<Song>) {
-        _dailyMixSongs.value = songs.toImmutableList()
+        val localSongs = OfflineSongFilter.filter(songs)
+        _dailyMixSongs.value = localSongs.toImmutableList()
         scope?.launch {
-            userPreferencesRepository.saveDailyMixSongIds(songs.map { it.id })
+            userPreferencesRepository.saveDailyMixSongIds(localSongs.map { it.id })
         }
     }
 
@@ -172,7 +210,7 @@ class DailyMixStateHolder @Inject constructor(
         favoriteIds: Set<String>,
         maxSize: Int = 100
     ): List<Song> {
-        return dailyMixManager.generateDailyMix(allSongs, favoriteIds, maxSize)
+        return dailyMixManager.generateDailyMix(OfflineSongFilter.filter(allSongs), favoriteIds, maxSize)
     }
 
     fun onCleared() {

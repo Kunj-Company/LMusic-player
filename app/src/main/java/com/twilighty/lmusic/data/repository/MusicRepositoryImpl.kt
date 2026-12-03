@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 
+import com.twilighty.lmusic.data.model.OfflineSongFilter
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.data.repository.ArtistImageRepository
 import dagger.Lazy
@@ -134,9 +135,26 @@ class MusicRepositoryImpl @Inject constructor(
     /** Cached directory filter — recomputed only when allowed/blocked dirs preferences change. */
     data class CachedDirFilter(val allowedParentDirs: List<String> = emptyList(), val applyFilter: Boolean = false)
 
+    /**
+     * Blocked directories, emitted again whenever the library's set of folders changes.
+     * The allowed-folder list is computed from the folders known at that moment, so without
+     * this a folder scanned later stays hidden while any directory is blocked.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val libraryBlockedDirectoriesFlow: Flow<Set<String>> =
+        userPreferencesRepository.blockedDirectoriesFlow.flatMapLatest { blocked ->
+            if (blocked.isEmpty()) {
+                flowOf(blocked)
+            } else {
+                musicDao.observeDistinctParentDirectories()
+                    .distinctUntilChanged()
+                    .map { blocked }
+            }
+        }
+
     private val cachedDirFilter: StateFlow<CachedDirFilter> = combine(
         userPreferencesRepository.allowedDirectoriesFlow,
-        userPreferencesRepository.blockedDirectoriesFlow
+        libraryBlockedDirectoriesFlow
     ) { allowed, blocked ->
         val (dirs, apply) = DirectoryFilterUtils.computeAllowedParentDirs(
             allowedDirs = allowed,
@@ -171,7 +189,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getAudioFiles(): Flow<List<Song>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -203,7 +221,7 @@ class MusicRepositoryImpl @Inject constructor(
     ): Flow<PagingData<Album>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -237,7 +255,7 @@ class MusicRepositoryImpl @Inject constructor(
     ): Flow<PagingData<Artist>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -438,7 +456,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getAlbums(storageFilter: StorageFilter, minTracks: Int): Flow<List<Album>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -457,7 +475,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getArtists(storageFilter: StorageFilter): Flow<List<Artist>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -563,7 +581,7 @@ class MusicRepositoryImpl @Inject constructor(
         if (query.isBlank()) return flowOf(emptyList())
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -633,7 +651,8 @@ class MusicRepositoryImpl @Inject constructor(
                         }
                     }
                 }
-                SearchFilterType.SONGS -> searchSongs(query, titleOnly = true).map { songs -> songs.map { SearchResultItem.SongItem(it) } }
+                // Same song match as ALL (title or artist), so switching chips never changes which songs match.
+                SearchFilterType.SONGS -> searchSongs(query).map { songs -> songs.map { SearchResultItem.SongItem(it) } }
                 SearchFilterType.ALBUMS -> searchAlbums(query, minTracks).map { albums -> albums.map { SearchResultItem.AlbumItem(it) } }
                 SearchFilterType.ARTISTS -> searchArtists(query).map { artists -> artists.map { SearchResultItem.ArtistItem(it) } }
                 SearchFilterType.PLAYLISTS -> playlistsFlow.map { playlists -> playlists.map { SearchResultItem.PlaylistItem(it) } }
@@ -670,7 +689,7 @@ class MusicRepositoryImpl @Inject constructor(
         return combine(
             userPreferencesRepository.mockGenresEnabledFlow,
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { mockEnabled, allowedDirs, blockedDirs ->
             Triple(mockEnabled, allowedDirs, blockedDirs)
         }.flatMapLatest { (mockEnabled, allowedDirs, blockedDirs) ->
@@ -735,7 +754,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getDistinctAlbumArtSongs(): Flow<List<Song>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -758,7 +777,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getHomeMixPreviewSongs(limit: Int): Flow<List<Song>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -774,7 +793,7 @@ class MusicRepositoryImpl @Inject constructor(
                 )
             }.flatMapLatest { it }
         }.map { entities ->
-            entities.map { it.toSong() }
+            OfflineSongFilter.filter(entities.map { it.toSong() })
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
 
@@ -855,7 +874,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getGenres(): Flow<List<Genre>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
+            libraryBlockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
             allowedDirs to blockedDirs
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
@@ -891,6 +910,48 @@ class MusicRepositoryImpl @Inject constructor(
                 )
             }.flatMapLatest { it }
         }.conflate().flowOn(Dispatchers.IO)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun getGenreArtwork(): Flow<Map<String, com.twilighty.lmusic.data.repository.GenreArtwork>> {
+        return combine(
+            userPreferencesRepository.allowedDirectoriesFlow,
+            libraryBlockedDirectoriesFlow
+        ) { allowedDirs, blockedDirs ->
+            allowedDirs to blockedDirs
+        }.flatMapLatest { (allowedDirs, blockedDirs) ->
+            flow {
+                val (allowedParentDirs, applyDirectoryFilter) =
+                    computeAllowedDirs(allowedDirs, blockedDirs)
+                emit(
+                    musicDao.getGenreAlbumArtRows(
+                        allowedParentDirs = allowedParentDirs,
+                        applyDirectoryFilter = applyDirectoryFilter
+                    )
+                )
+            }.flatMapLatest { it }
+        }.map { rows ->
+            rows.groupBy { row -> genreIdForArtwork(row.genre) }
+                .mapValues { (_, albumRows) ->
+                    com.twilighty.lmusic.data.repository.GenreArtwork(
+                        songCount = albumRows.sumOf { it.songCount },
+                        artUris = albumRows
+                            .asSequence()
+                            .sortedByDescending { it.songCount }
+                            .mapNotNull { it.artUri }
+                            .distinct()
+                            .take(4)
+                            .toList()
+                    )
+                }
+        }.distinctUntilChanged().conflate().flowOn(Dispatchers.IO)
+    }
+
+    /** The same id [buildGenre] gives, without building the colours. */
+    private fun genreIdForArtwork(rawGenre: String?): String {
+        val name = rawGenre?.trim().orEmpty()
+        if (name.isEmpty() || name.equals(UNKNOWN_GENRE_NAME, ignoreCase = true)) return UNKNOWN_GENRE_ID
+        return name.lowercase().replace(" ", "_").replace("/", "_")
     }
 
     private fun buildGenre(genreName: String): Genre {
@@ -960,7 +1021,7 @@ class MusicRepositoryImpl @Inject constructor(
     override fun getMusicFolders(storageFilter: StorageFilter): Flow<List<MusicFolder>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow,
+            libraryBlockedDirectoriesFlow,
             userPreferencesRepository.isFolderFilterActiveFlow,
             userPreferencesRepository.foldersSourceFlow
         ) { allowedDirs, blockedDirs, isFolderFilterActive, folderSource ->
