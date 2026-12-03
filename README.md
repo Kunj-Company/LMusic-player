@@ -116,12 +116,20 @@ from **Artifacts**.
 ## Everything from PixelPlayer is still there
 
 Queue with drag-and-drop, shuffle and repeat, playlists, gapless playback, sleep timer
-(including end of track), folders, genres, search, Daily Mix, lyrics (LRCLIB), equalizer,
-crossfade/transitions, widgets, Chromecast, Android Auto, Wear OS companion, backups,
-and the online sources (Jellyfin, Navidrome, Google Drive, Telegram, Netease, QQ Music).
+(including end of track), folders, genres, search, lyrics, crossfade/transitions, widgets,
+Chromecast, Android Auto, backups, and the other online sources (Jellyfin, Navidrome /
+Subsonic, Telegram, Netease, QQ Music).
 
-Not part of LMusic's own plan but kept as-is: lyrics, equalizer, crossfade, widgets,
-Chromecast, Android Auto, Wear OS and the online music sources.
+Kept from PixelPlayer as they were: widgets, Chromecast, Android Auto and the online sources
+other than YouTube Music and JioSaavn.
+
+## Report a problem
+
+In the app: **Settings › About › Report a problem** (or search Settings for "bug"). After a
+crash, LMusic offers the same report the next time it opens. Both open a prefilled
+[bug report](https://github.com/Kunj-Company/LMusic-player/issues/new?template=bug.yml) on
+GitHub; you need a free GitHub account to post it. You can also open an issue directly from the
+[issues page](https://github.com/Kunj-Company/LMusic-player/issues/new/choose).
 
 ## Build it yourself
 
