@@ -59,7 +59,10 @@ object BackupModule {
         equalizerHandler: EqualizerModuleHandler,
         aiUsageHandler: AiUsageBackupHandler,
         featureSettingsHandler: com.twilighty.lmusic.data.backup.module.FeatureSettingsModuleHandler,
-        activityHistoryHandler: com.twilighty.lmusic.data.backup.module.ActivityHistoryModuleHandler
+        activityHistoryHandler: com.twilighty.lmusic.data.backup.module.ActivityHistoryModuleHandler,
+        songLibraryHandler: com.twilighty.lmusic.data.backup.module.SongLibraryModuleHandler,
+        skipHistoryHandler: com.twilighty.lmusic.data.backup.module.SkipHistoryModuleHandler,
+        streamingSettingsHandler: com.twilighty.lmusic.data.backup.module.StreamingSettingsModuleHandler
     ): Map<BackupSection, BackupModuleHandler> {
         return mapOf(
             BackupSection.PLAYLISTS to playlistsHandler,
@@ -75,7 +78,10 @@ object BackupModule {
             BackupSection.EQUALIZER to equalizerHandler,
             BackupSection.AI_USAGE_LOGS to aiUsageHandler,
             BackupSection.FEATURE_SETTINGS to featureSettingsHandler,
-            BackupSection.ACTIVITY_HISTORY to activityHistoryHandler
+            BackupSection.ACTIVITY_HISTORY to activityHistoryHandler,
+            BackupSection.SONG_LIBRARY to songLibraryHandler,
+            BackupSection.SKIP_HISTORY to skipHistoryHandler,
+            BackupSection.STREAMING_SETTINGS to streamingSettingsHandler
         )
     }
 }

@@ -194,6 +194,9 @@ class PlaylistsModuleHandler @Inject constructor(
     ): List<Playlist> {
         val localSummaries = musicDao.getAllLocalSongSummaries()
         val currentSongsById = localSummaries.associateBy { it.id.toString() }
+        // Streamed and cloud songs carry no metadata here; their ids are stable, so they are kept
+        // whenever the row exists (the Streamed Songs section re-creates YouTube/JioSaavn rows first).
+        val allSongIds = musicDao.getAllSongIds().mapTo(HashSet()) { it.toString() }
 
         // Build index for metadata matching: normalized "title|artist" → list of candidates
         val metadataIndex = mutableMapOf<String, MutableList<SongSummary>>()
@@ -213,6 +216,7 @@ class PlaylistsModuleHandler @Inject constructor(
                 if (songId !in resolutionCache) {
                     totalSongs++
                     val resolved = resolveSongId(songId, songMetadata, currentSongsById, metadataIndex)
+                        ?: songId.takeIf { it !in songMetadata && it in allSongIds }
                     resolutionCache[songId] = resolved
                     if (resolved != null) resolvedCount++ else unresolvedCount++
                 }

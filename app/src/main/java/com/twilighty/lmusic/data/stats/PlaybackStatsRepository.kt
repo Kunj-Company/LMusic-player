@@ -227,6 +227,19 @@ class PlaybackStatsRepository @Inject constructor(
         if (written) notifyStatsChanged()
     }
 
+    /** Backup restore: replaces the recorded skips (kept to the newest [MAX_SKIP_EVENTS]). */
+    suspend fun importSkipsFromBackup(skips: List<SkipEvent>) = withContext(Dispatchers.IO) {
+        val cleaned = skips.asSequence()
+            .filter { it.songId.isNotBlank() }
+            .map { it.copy(timestamp = it.timestamp.coerceAtLeast(0L)) }
+            .distinct()
+            .sortedBy { it.timestamp }
+            .toList()
+            .takeLast(MAX_SKIP_EVENTS)
+        val written = synchronized(skipLock) { writeSkipsLocked(cleaned) }
+        if (written) notifyStatsChanged()
+    }
+
     suspend fun loadSummary(
         range: StatsTimeRange,
         songs: List<Song>,
