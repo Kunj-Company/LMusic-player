@@ -103,12 +103,13 @@ internal class MiniPlayerSwipeGestureHandler(
             return
         }
         val songIdBefore = currentSongIdProvider()
+        // Feedback at the moment the swipe is committed, not after the slide-out animation.
+        haptics().skip()
         launchAnim {
             offsetX.animateTo(
                 direction * width,
                 tween(durationMillis = 140, easing = FastOutLinearInEasing)
             )
-            haptics().skip()
             if (com.twilighty.lmusic.BuildConfig.SMOKE_TEST) {
                 android.util.Log.w("LMusicSwipe", "mini player swipe dir=$direction")
             }

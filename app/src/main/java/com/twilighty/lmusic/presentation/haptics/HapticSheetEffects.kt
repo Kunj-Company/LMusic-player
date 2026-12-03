@@ -6,13 +6,17 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * Fires [LMusicHaptics.sheetOpen] / [LMusicHaptics.sheetClose] / [LMusicHaptics.sheetSnap] when a
- * Material3 bottom sheet *settles*. Call it right next to a `ModalBottomSheet(sheetState = …)`:
+ * Fires [LMusicHaptics.sheetOpen] / [LMusicHaptics.sheetClose] / [LMusicHaptics.sheetSnap] the moment a
+ * Material3 bottom sheet *starts moving to* a new position (its `targetValue` changes), not when the
+ * animation has finished: waiting for `currentValue` made the feedback arrive a whole animation late.
+ * While the user drags, that is the moment the sheet crosses the point where it would settle elsewhere.
+ * Call it right next to a `ModalBottomSheet(sheetState = …)`:
  *
  * ```
  * val sheetState = rememberModalBottomSheetState()
@@ -21,7 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * ```
  *
  * If the sheet leaves composition while it was visible (dismissed via state flag), a close is fired once.
- * The engine rate limits sheet events, so a settle + dispose never double fires.
+ * The engine rate limits sheet events, so a close + dispose never double fires.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,7 +33,7 @@ fun HapticBottomSheetEffect(sheetState: SheetState) {
     val haptics = LocalLMusicHaptics.current
     val tracker = remember { SheetTracker() }
     LaunchedEffect(sheetState) {
-        snapshotFlow { sheetState.currentValue }
+        snapshotFlow { sheetState.targetValue }
             .distinctUntilChanged()
             .collect { value ->
                 val previous = tracker.last
@@ -75,12 +79,13 @@ private class SheetTracker {
 /**
  * For custom sheets driven by a visibility flag (e.g. the queue sheet): fires [LMusicHaptics.sheetOpen]
  * when [visible] turns true and [LMusicHaptics.sheetClose] when it turns false. The first value is ignored.
+ * It fires as the composition that flips the flag is applied, without waiting for a coroutine to be dispatched.
  */
 @Composable
 fun HapticVisibilityEffect(visible: Boolean) {
     val haptics = LocalLMusicHaptics.current
     val previous = remember { booleanArrayOf(visible) }
-    LaunchedEffect(visible) {
+    SideEffect {
         if (previous[0] != visible) {
             if (visible) haptics.sheetOpen() else haptics.sheetClose()
             previous[0] = visible

@@ -187,9 +187,9 @@ fun LyricsMoreBottomSheet(
                     confirmButton = {
                         androidx.compose.material3.TextButton(
                             onClick = {
+                                com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().selection()
                                 showResetDialog = false
                                 onDismissRequest()
-                                com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().selection()
                                 onResetImportedLyrics()
                             }
                         ) {
