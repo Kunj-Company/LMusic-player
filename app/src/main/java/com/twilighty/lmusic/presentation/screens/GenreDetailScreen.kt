@@ -272,9 +272,6 @@ fun GenreDetailScreen(
                 .nestedScroll(nestedScrollConnection)
                 .background(MaterialTheme.colorScheme.background) // Uses new theme background
         ) {
-            // Optimization: Cache Dp conversions
-            val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
-
             // Optimization: Use fixed padding and offset instead of dynamic contentPadding 
             // to avoid triggered remeasures of the entire list on every pixel of scroll.
             
@@ -371,6 +368,9 @@ fun GenreDetailScreen(
 
             // Collapsible Top Bar with Gradient (On Top of List, High Z-Index)
             // This ensures the gradient is ON TOP of the scrolling content, so content scrolls BEHIND it.
+            // Only the bar reads the animated height, so the list and the rest of the screen
+            // are not recomposed on every frame of the collapse.
+            com.twilighty.lmusic.presentation.components.CollapsingTopBarHeight(topBarHeight) { currentTopBarHeightDp ->
             GenreCollapsibleTopBar(
                 title = genreDisplayName,
                 collapseFraction = collapseFraction,
@@ -381,6 +381,7 @@ fun GenreDetailScreen(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 collapsedContentColor = MaterialTheme.colorScheme.onSurface
             )
+            }
         
             // FAB
             Box(
@@ -414,7 +415,12 @@ fun GenreDetailScreen(
                     },
                     onShuffle = {
                         if (uiState.songs.isNotEmpty()) {
-                            playerViewModel.showAndPlaySong(uiState.sortedSongs.random(), uiState.sortedSongs, genreShuffleLabel)
+                            // A real shuffled queue, as on Artist and Playlist pages.
+                            playerViewModel.playSongsShuffled(
+                                uiState.sortedSongs,
+                                genreShuffleLabel,
+                                startAtZero = true
+                            )
                             showSortSheet = false
                         }
                     },
@@ -894,7 +900,8 @@ fun GenreSongItemWrapper(
             
             // Optimization: De-reference stable state values to avoid observing the whole object
             val isCurrent = stablePlayerState.currentSong?.id == song.id
-            val isPlaying = stablePlayerState.isPlaying
+            // Only the current row is told about play/pause, so the other rows skip when it toggles.
+            val isPlaying = isCurrent && stablePlayerState.isPlaying
 
             EnhancedSongListItem(
                  song = song,

@@ -94,6 +94,8 @@ import coil.compose.AsyncImage
 import com.twilighty.lmusic.data.database.TelegramChannelEntity
 import com.twilighty.lmusic.data.database.TelegramTopicEntity
 import com.twilighty.lmusic.presentation.components.CollapsibleCommonTopBar
+import com.twilighty.lmusic.presentation.components.CollapsingTopBarHeight
+import com.twilighty.lmusic.presentation.components.belowCollapsingTopBar
 import com.twilighty.lmusic.presentation.components.NoInternetScreen
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
 import java.io.File
@@ -151,13 +153,15 @@ fun TelegramDashboardScreen(
     val maxTopBarHeightPx = with(density) { maxTopBarHeight.toPx() }
 
     val topBarHeight = remember(maxTopBarHeightPx) { Animatable(maxTopBarHeightPx) }
-    var collapseFraction by remember { mutableStateOf(0f) }
-
-    LaunchedEffect(topBarHeight.value, maxTopBarHeightPx) {
-        collapseFraction = 1f - (
-                (topBarHeight.value - minTopBarHeightPx) /
-                        (maxTopBarHeightPx - minTopBarHeightPx)
-                ).coerceIn(0f, 1f)
+    // Derived, not a LaunchedEffect keyed on the height: reading the height in the screen body
+    // recomposed the whole screen on every frame of the top bar collapsing.
+    val collapseFraction by remember(topBarHeight, minTopBarHeightPx, maxTopBarHeightPx) {
+        androidx.compose.runtime.derivedStateOf {
+            1f - (
+                    (topBarHeight.value - minTopBarHeightPx) /
+                            (maxTopBarHeightPx - minTopBarHeightPx)
+                    ).coerceIn(0f, 1f)
+        }
     }
 
     val nestedScrollConnection = remember {
@@ -200,12 +204,7 @@ fun TelegramDashboardScreen(
         }
     }
 
-    val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
     val fabBottomPadding = navigationBottomPadding + 16.dp
-    val collapsedTopBarAlpha = (collapseFraction / 0.6f).coerceIn(0f, 1f)
-    val topBarContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-        alpha = collapsedTopBarAlpha
-    )
 
     Box(
         modifier = Modifier
@@ -226,8 +225,10 @@ fun TelegramDashboardScreen(
             } else {
                 LazyColumn(
                     state = lazyListState,
+                    // The bar height is read during layout, so collapsing does not recompose the list.
+                    modifier = Modifier.belowCollapsingTopBar(topBarHeight),
                     contentPadding = PaddingValues(
-                        top = currentTopBarHeightDp + 8.dp,
+                        top = 8.dp,
                         start = 16.dp,
                         end = 16.dp,
                         bottom = fabBottomPadding + 110.dp
@@ -255,6 +256,12 @@ fun TelegramDashboardScreen(
             }
         }
 
+        // Only the bar reads the animated height and the collapse fraction.
+        CollapsingTopBarHeight(topBarHeight) { currentTopBarHeightDp ->
+        val collapsedTopBarAlpha = (collapseFraction / 0.6f).coerceIn(0f, 1f)
+        val topBarContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(
+            alpha = collapsedTopBarAlpha
+        )
         CollapsibleCommonTopBar(
             title = stringResource(R.string.presentation_batch_f_telegram_channels_title),
             collapseFraction = collapseFraction,
@@ -266,6 +273,7 @@ fun TelegramDashboardScreen(
                 .fillMaxWidth()
                 .zIndex(5f)
         )
+        }
 
         val fabScale by animateFloatAsState(
             targetValue = 1f,

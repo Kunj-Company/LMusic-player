@@ -298,7 +298,9 @@ class PlaylistViewModel @Inject constructor(
         coverShapeDetail3: Float? = null,
         coverShapeDetail4: Float? = null,
         source: String = "LOCAL", // Mark source
-        smartRuleKey: String? = null
+        smartRuleKey: String? = null,
+        // False when the caller shows its own confirmation, so the Library toast is not shown as well.
+        announceCreation: Boolean = true
     ) {
         com.twilighty.lmusic.presentation.haptics.LMusicHaptics.get().success()
         viewModelScope.launch {
@@ -345,7 +347,7 @@ class PlaylistViewModel @Inject constructor(
                 coverShapeDetail4 = coverShapeDetail4,
                 source = resolvedSource
             )
-            _playlistCreationEvent.emit(true)
+            if (announceCreation) _playlistCreationEvent.emit(true)
         }
     }
 
@@ -534,10 +536,13 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val songs = musicRepository.getSongsByIds(playlist.songIds).first()
-                val m3uContent = m3uManager.generateM3u(playlist, songs)
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    OutputStreamWriter(outputStream).use { writer ->
-                        writer.write(m3uContent)
+                // Building and writing the file off the main thread (this used to block the UI).
+                withContext(Dispatchers.IO) {
+                    val m3uContent = m3uManager.generateM3u(playlist, songs)
+                    context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                        OutputStreamWriter(outputStream).use { writer ->
+                            writer.write(m3uContent)
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -1063,17 +1068,22 @@ class PlaylistViewModel @Inject constructor(
                 if (playlistsWithSongs.size == 1) {
                     // Single playlist: share M3U file directly
                     val (playlist, songs) = playlistsWithSongs.first()
-                    val m3uContent = m3uManager.generateM3u(playlist, songs)
                     shareFileName = "${playlist.name}.m3u"
-                    shareFile = File(context.cacheDir, shareFileName)
-                    shareFile.writeText(m3uContent)
+                    val m3uFile = File(context.cacheDir, shareFileName)
+                    // Building and writing the file off the main thread (this used to block the UI).
+                    withContext(Dispatchers.IO) {
+                        m3uFile.writeText(m3uManager.generateM3u(playlist, songs))
+                    }
+                    shareFile = m3uFile
                     shareMimeType = "audio/mpegurl"
                     Log.d("PlaylistViewModel", "Created M3U file: ${shareFile.absolutePath}, size: ${shareFile.length()} bytes")
                 } else {
                     // Multiple playlists: create ZIP file
                     val zipFileName = "Playlists_${playlistsWithSongs.first().first.name}_and_${playlistsWithSongs.size - 1}_more.zip"
-                    shareFile = File(context.cacheDir, zipFileName)
-                    val outputStream = FileOutputStream(shareFile)
+                    val zipFile = File(context.cacheDir, zipFileName)
+                    // Building and writing the ZIP off the main thread (this used to block the UI).
+                    withContext(Dispatchers.IO) {
+                    val outputStream = FileOutputStream(zipFile)
 
                     java.util.zip.ZipOutputStream(outputStream).use { zipOut ->
                         playlistsWithSongs.forEach { (playlist, songs) ->
@@ -1084,6 +1094,8 @@ class PlaylistViewModel @Inject constructor(
                             zipOut.closeEntry()
                         }
                     }
+                    }
+                    shareFile = zipFile
 
                     shareFileName = zipFileName
                     shareMimeType = "application/zip"
@@ -1174,13 +1186,16 @@ class PlaylistViewModel @Inject constructor(
             try {
                 Log.d("PlaylistViewModel", "Starting export of ${playlistIds.size} playlists")
                 val musicDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC)
+                val exportDir = File(musicDir, "LMusic Exports")
+                // Folder checks and file writes run off the main thread (they used to block the UI).
+                withContext(Dispatchers.IO) {
                 if (!musicDir.exists()) {
                     musicDir.mkdirs()
                 }
 
-                val exportDir = File(musicDir, "LMusic Exports")
                 if (!exportDir.exists()) {
                     exportDir.mkdirs()
+                }
                 }
 
                 val playlistsWithSongs = getPlaylistsWithSongs(playlistIds)
@@ -1190,11 +1205,13 @@ class PlaylistViewModel @Inject constructor(
                     return@launch
                 }
 
+                withContext(Dispatchers.IO) {
                 playlistsWithSongs.forEach { (playlist, songs) ->
                     val m3uContent = m3uManager.generateM3u(playlist, songs)
                     val file = File(exportDir, "${playlist.name}.m3u")
                     file.writeText(m3uContent)
                     Log.d("PlaylistViewModel", "Exported playlist '${playlist.name}' to ${file.absolutePath}")
+                }
                 }
 
                 Log.d("PlaylistViewModel", "Successfully exported ${playlistIds.size} playlists to $exportDir")

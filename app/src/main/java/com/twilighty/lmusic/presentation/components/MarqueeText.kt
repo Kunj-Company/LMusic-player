@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun AutoScrollingTextOnDemand(
@@ -39,7 +42,31 @@ fun AutoScrollingTextOnDemand(
     modifier: Modifier = Modifier
 ) {
     var overflow by remember { mutableStateOf(false) }
-    val canStart by remember { derivedStateOf { expansionFractionProvider() > 0.99f && overflow } }
+    // The scrolling version is swapped in once the player sheet has finished opening and swapped
+    // out after it has finished closing, never while it moves. It used to switch at 99 %: two
+    // subcompositions a few frames before the end of the expand animation, and on the first frame of
+    // a collapse (where the scrolled title also jumped back to its start).
+    var marqueeWanted by remember {
+        mutableStateOf(
+            onDemandMarqueeSignal(Snapshot.withoutReadObservation { expansionFractionProvider() }) ==
+                OnDemandMarqueeSignal.START
+        )
+    }
+    val latestExpansionFractionProvider by rememberUpdatedState(expansionFractionProvider)
+    LaunchedEffect(Unit) {
+        snapshotFlow { onDemandMarqueeSignal(latestExpansionFractionProvider()) }
+            .collectLatest { signal ->
+                when (signal) {
+                    OnDemandMarqueeSignal.START -> marqueeWanted = true
+                    OnDemandMarqueeSignal.HOLD -> Unit
+                    OnDemandMarqueeSignal.STOP -> {
+                        kotlinx.coroutines.delay(ON_DEMAND_MARQUEE_STOP_DELAY_MS)
+                        marqueeWanted = false
+                    }
+                }
+            }
+    }
+    val canStart = marqueeWanted && overflow
 
 
 // Usamos un Text "medidor" sólo la primera composición para detectar overflow.
@@ -62,6 +89,21 @@ fun AutoScrollingTextOnDemand(
         )
     }
 }
+
+internal enum class OnDemandMarqueeSignal { START, HOLD, STOP }
+
+/**
+ * What [AutoScrollingTextOnDemand] does at this expansion of the surface it sits on: start scrolling
+ * when it is fully open, stop when it is fully closed, and change nothing in between.
+ */
+internal fun onDemandMarqueeSignal(expansionFraction: Float): OnDemandMarqueeSignal = when {
+    expansionFraction >= 1f -> OnDemandMarqueeSignal.START
+    expansionFraction <= 0.001f -> OnDemandMarqueeSignal.STOP
+    else -> OnDemandMarqueeSignal.HOLD
+}
+
+/** Wait after the surface closed before the scrolling text is taken down (the landing is still animating). */
+private const val ON_DEMAND_MARQUEE_STOP_DELAY_MS = 400L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

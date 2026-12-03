@@ -65,7 +65,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -730,6 +737,7 @@ fun LyricsSheet(
 
                     false -> {
                         lyrics?.plain?.let { plain ->
+                            val plainLineKeys = remember(plain) { stableOccurrenceKeys(plain) }
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 state = staticListState,
@@ -742,7 +750,8 @@ fun LyricsSheet(
                             ) {
                                 itemsIndexed(
                                     items = plain,
-                                    key = { index, line -> "$index-$line" }
+                                    key = { index, _ -> plainLineKeys[index] },
+                                    contentType = { _, _ -> "plain_line" }
                                 ) { _, line ->
                                     PlainLyricsLine(
                                         line = line,
@@ -969,21 +978,6 @@ fun LyricsSheet(
                         }
                     },
                     immersiveLyricsEnabled = immersiveLyricsEnabled,
-                    isShuffleEnabled = isShuffleEnabled,
-                    repeatMode = repeatMode,
-                    isFavoriteProvider = isFavoriteProvider,
-                    onShuffleToggle = {
-                        resetImmersiveTimer()
-                        onShuffleToggle()
-                    },
-                    onRepeatToggle = {
-                        resetImmersiveTimer()
-                        onRepeatToggle()
-                    },
-                    onFavoriteToggle = {
-                        resetImmersiveTimer()
-                        onFavoriteToggle()
-                    },
                 )
             }
         }
@@ -1111,16 +1105,28 @@ fun SyncedLyricsList(
     footer: LazyListScope.() -> Unit = {}
 ) {
     val density = LocalDensity.current
-    val playbackPosition by playbackPositionFlow.collectAsStateWithLifecycle()
-    val position = remember(playbackPosition, lyricsSyncOffset, positionOverrideMs) {
-        positionOverrideMs ?: (playbackPosition + lyricsSyncOffset).coerceAtLeast(0L)
-    }
-    val isPreviewSeeking = positionOverrideMs != null
-    val currentLineIndex by remember(position, lines) {
-        derivedStateOf {
-            resolveCurrentLineIndex(lines = lines, position = position)
+    // The position is held as State and only read inside derived states, so a position tick
+    // recomposes nothing here: only the rows whose current/word state really changes recompose.
+    val playbackPositionState = playbackPositionFlow.collectAsStateWithLifecycle()
+    val positionOverrideState = rememberUpdatedState(positionOverrideMs)
+    val lyricsSyncOffsetState = rememberUpdatedState(lyricsSyncOffset)
+    val positionProvider: () -> Long = remember(playbackPositionState) {
+        {
+            positionOverrideState.value
+                ?: (playbackPositionState.value + lyricsSyncOffsetState.value).coerceAtLeast(0L)
         }
     }
+    val isPreviewSeeking = positionOverrideMs != null
+    val currentLineIndex by remember(positionProvider, lines) {
+        derivedStateOf {
+            resolveCurrentLineIndex(lines = lines, position = positionProvider())
+        }
+    }
+    val lineKeys = remember(lines) { stableOccurrenceKeys(lines.map { it.time.toString() }) }
+    val distanceCap = remember(useAnimatedLyrics, animatedLyricsBlurEnabled, animatedLyricsBlurStrength) {
+        lyricLineDistanceCap(useAnimatedLyrics, animatedLyricsBlurEnabled, animatedLyricsBlurStrength)
+    }
+    val currentOnLineClick by rememberUpdatedState(onLineClick)
     var hasAlignedInitialLine by remember(lines) { mutableStateOf(false) }
     var lastAutoScrolledLineIndex by remember(lines) { mutableIntStateOf(-1) }
 
@@ -1216,16 +1222,25 @@ fun SyncedLyricsList(
             ) {
                 itemsIndexed(
                     items = lines,
-                    key = { index, item -> "${item.time}_$index" }
+                    key = { index, _ -> lineKeys[index] },
+                    contentType = { _, item -> if (item.line.isNotBlank()) "line" else "gap" }
                 ) { index, line ->
                     val nextTime = lines.getOrNull(index + 1)?.time ?: Int.MAX_VALUE
-                    val distanceFromCurrent = if (currentLineIndex != -1) abs(currentLineIndex - index) else 100
+                    // Capped where the row's look stops changing, so far rows skip on a line change.
+                    val distanceFromCurrent = cappedLyricLineDistance(currentLineIndex, index, distanceCap)
                     
-                    val parallaxModifier = if (useAnimatedLyrics) {
+                    val parallaxModifier = remember(useAnimatedLyrics, listState, index) {
+                        if (useAnimatedLyrics) {
                         Modifier.graphicsLayer {
                             // Calculate translation dynamically inside graphicsLayer to avoid recomposing the row during scroll
                             val currentLayoutInfo = listState.layoutInfo
-                            val lineItemInfo = currentLayoutInfo.visibleItemsInfo.find { it.index == index }
+                            // Visible items are consecutive, so this row is looked up by position
+                            // instead of searching the whole visible list for every row on every frame.
+                            val visibleItems = currentLayoutInfo.visibleItemsInfo
+                            val firstVisibleIndex = visibleItems.firstOrNull()?.index ?: 0
+                            val lineItemInfo = visibleItems.getOrNull(index - firstVisibleIndex)
+                                ?.takeIf { it.index == index }
+                                ?: visibleItems.find { it.index == index }
                             val itemCenter = lineItemInfo?.let { it.offset + (it.size / 2f) }
                             val viewportCenter = currentLayoutInfo.viewportEndOffset / 2f
                             
@@ -1235,13 +1250,15 @@ fun SyncedLyricsList(
                             val distanceRatio = (distanceFromCenter / viewportCenter).coerceIn(-1f, 1f)
                             translationY = distanceRatio * distanceRatio * distanceRatio * maxTranslation 
                         }
-                    } else Modifier
+                        } else Modifier
+                    }
+                    val onRowClick = remember(line) { { currentOnLineClick(line) } }
 
                     if (line.line.isNotBlank()) {
                         LyricLineRow(
                             line = line,
                             nextTime = nextTime,
-                            position = position,
+                            positionProvider = positionProvider,
                             distanceFromCurrent = distanceFromCurrent,
                             useAnimatedLyrics = useAnimatedLyrics,
                             animatedLyricsBlurEnabled = animatedLyricsBlurEnabled,
@@ -1255,7 +1272,7 @@ fun SyncedLyricsList(
                             modifier = parallaxModifier
                                 .fillMaxWidth()
                                 .testTag("synced_line_${line.time}"),
-                            onClick = { onLineClick(line) }
+                            onClick = onRowClick
                         )
                     } else {
                         BubblesLine(
@@ -1294,7 +1311,7 @@ fun SyncedLyricsList(
 fun LyricLineRow(
     line: SyncedLine,
     nextTime: Int,
-    position: Long,
+    positionProvider: () -> Long,
     distanceFromCurrent: Int = 100,
     useAnimatedLyrics: Boolean = false,
     animatedLyricsBlurEnabled: Boolean = true,
@@ -1318,11 +1335,13 @@ fun LyricLineRow(
     val lineEndTime = remember(line, nextTime) {
         resolveLineEndTimeMs(line, nextTime)
     }
-    val isCurrentLine by remember(position, line.time, lineEndTime) {
-        derivedStateOf { position in line.time.toLong()..<lineEndTime }
+    val isCurrentLine by remember(positionProvider, line.time, lineEndTime) {
+        derivedStateOf { positionProvider() in line.time.toLong()..<lineEndTime }
     }
     val unhighlightedColor = LocalContentColor.current.copy(alpha = 0.45f)
-    val lineColor by animateColorAsState(
+    // The animated colour, padding and blur below are kept as State and read while drawing or
+    // laying out, so a line change no longer recomposes the row on every frame of the transition.
+    val lineColorState = animateColorAsState(
         targetValue = if (isCurrentLine) accentColor else unhighlightedColor,
         animationSpec = if (useAnimatedLyrics) spring(
             stiffness = Spring.StiffnessVeryLow,
@@ -1350,7 +1369,7 @@ fun LyricLineRow(
         ) else tween(durationMillis = 200),
         label = "lineScale"
     )
-    val verticalPadding by animateDpAsState(
+    val verticalPaddingState = animateDpAsState(
         targetValue = targetPadding,
         animationSpec = if (useAnimatedLyrics) spring(
             stiffness = Spring.StiffnessVeryLow,
@@ -1372,7 +1391,7 @@ fun LyricLineRow(
         (distanceFromCurrent * animatedLyricsBlurStrength).coerceAtMost(10f).dp
     } else 0.dp
 
-    val blurRadius by animateDpAsState(
+    val blurRadiusState = animateDpAsState(
         targetValue = targetBlur,
         animationSpec = if (useAnimatedLyrics) tween(durationMillis = 400) else tween(durationMillis = 200),
         label = "lineBlur"
@@ -1403,7 +1422,18 @@ fun LyricLineRow(
                     pivotFractionY = 0.5f
                 )
             }
-            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)
+            // Same result as Modifier.blur(radius) (clamped edges, clipped to the row) while the
+            // radius is above zero, and a plain layer when it is zero.
+            .graphicsLayer {
+                val blurPx = blurRadiusState.value.toPx()
+                if (blurPx > 0f) {
+                    renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                    clip = true
+                } else {
+                    renderEffect = null
+                    clip = false
+                }
+            }
     } else baseModifier
 
     // Roman or Translate Logic
@@ -1417,8 +1447,13 @@ fun LyricLineRow(
         )
     }
 
-    val romanizationColor = lineColor.copy(alpha = lineColor.alpha * 0.85f)
-    val translationColor = lineColor.copy(alpha = lineColor.alpha * 0.55f)
+    val primaryColor = remember(lineColorState) { ColorProducer { lineColorState.value } }
+    val romanizationColor = remember(lineColorState) {
+        ColorProducer { lineColorState.value.let { it.copy(alpha = it.alpha * 0.85f) } }
+    }
+    val translationColor = remember(lineColorState) {
+        ColorProducer { lineColorState.value.let { it.copy(alpha = it.alpha * 0.55f) } }
+    }
 
     val horizontalAlignment = when (lyricsAlignment) {
         "center" -> Alignment.CenterHorizontally
@@ -1437,6 +1472,9 @@ fun LyricLineRow(
         "right" -> Alignment.TopEnd
         else -> Alignment.TopStart
     }
+    val secondaryAlignedStyle = remember(secondaryStyle, textAlign) {
+        secondaryStyle.copy(textAlign = textAlign)
+    }
 
     if (sanitizedWordClusters.isNullOrEmpty()) {
         Column(
@@ -1444,7 +1482,7 @@ fun LyricLineRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { onClick() }
-                .padding(vertical = verticalPadding, horizontal = 2.dp),
+                .lyricLinePadding(verticalPaddingState),
             horizontalAlignment = horizontalAlignment
         ) {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = boxAlignment) {
@@ -1456,41 +1494,40 @@ fun LyricLineRow(
                     fontWeight = FontWeight.Bold,
                     textAlign = textAlign
                 )
-                Text(
+                BasicText(
                     text = sanitizedLine,
-                    style = style,
-                    color = lineColor,
-                    fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = textAlign
+                    style = style.copy(
+                        fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Normal,
+                        textAlign = textAlign
+                    ),
+                    color = primaryColor
                 )
             }
 
             if (showRomanization && !romanizationText.isNullOrBlank()) {
-                Text(
+                BasicText(
                     text = romanizationText,
-                    style = secondaryStyle,
+                    style = secondaryAlignedStyle,
                     color = romanizationColor,
-                    textAlign = textAlign,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
             if (showTranslation && !translationText.isNullOrBlank()) {
-                Text(
+                BasicText(
                     text = translationText,
-                    style = secondaryStyle,
+                    style = secondaryAlignedStyle,
                     color = translationColor,
-                    textAlign = textAlign,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
         }
     } else {
-        val highlightedWordIndex by remember(position, sanitizedWords, line.time, lineEndTime) {
+        val highlightedWordIndex by remember(positionProvider, sanitizedWords, line.time, lineEndTime) {
             derivedStateOf {
                 resolveHighlightedWordIndex(
                     words = requireNotNull(sanitizedWords),
-                    positionMs = position,
+                    positionMs = positionProvider(),
                     lineStartTimeMs = line.time.toLong(),
                     lineEndTimeMs = lineEndTime
                 )
@@ -1502,7 +1539,7 @@ fun LyricLineRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { onClick() }
-                .padding(vertical = verticalPadding, horizontal = 2.dp),
+                .lyricLinePadding(verticalPaddingState),
             horizontalAlignment = horizontalAlignment
         ) {
             FlowRow(
@@ -1532,21 +1569,19 @@ fun LyricLineRow(
             }
 
             if (showRomanization && !romanizationText.isNullOrBlank()) {
-                Text(
+                BasicText(
                     text = romanizationText,
-                    style = secondaryStyle,
+                    style = secondaryAlignedStyle,
                     color = romanizationColor,
-                    textAlign = textAlign,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
             if (showTranslation && !translationText.isNullOrBlank()) {
-                Text(
+                BasicText(
                     text = translationText,
-                    style = secondaryStyle,
+                    style = secondaryAlignedStyle,
                     color = translationColor,
-                    textAlign = textAlign,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -1829,6 +1864,56 @@ internal suspend fun snapToSnapIndex(
     listState.scroll {
         scrollBy(distance.toFloat())
     }
+}
+
+/**
+ * Row padding (2 dp at the sides, [vertical] above and below) with the animated value read while
+ * laying out, so the padding animation does not recompose the row.
+ */
+private fun Modifier.lyricLinePadding(vertical: State<Dp>): Modifier = layout { measurable, constraints ->
+    val horizontalPx = 2.dp.roundToPx()
+    val verticalPx = vertical.value.roundToPx().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.offset(-horizontalPx * 2, -verticalPx * 2))
+    layout(
+        constraints.constrainWidth(placeable.width + horizontalPx * 2),
+        constraints.constrainHeight(placeable.height + verticalPx * 2)
+    ) {
+        placeable.placeRelative(horizontalPx, verticalPx)
+    }
+}
+
+/**
+ * Lazy-list keys that do not depend on the row's position: the value itself, prefixed with how
+ * many times it has already occurred (a chorus line, two lines at one time), so keys stay unique.
+ */
+internal fun stableOccurrenceKeys(values: List<String>): List<String> {
+    val seen = HashMap<String, Int>()
+    return values.map { value ->
+        val occurrence = seen.getOrElse(value) { 0 }
+        seen[value] = occurrence + 1
+        "$occurrence:$value"
+    }
+}
+
+/**
+ * The distance from the current line beyond which a row looks the same however far away it is.
+ * Scale, padding and alpha stop changing at 2; the blur stops at 10 dp (distance × strength).
+ */
+internal fun lyricLineDistanceCap(
+    useAnimatedLyrics: Boolean,
+    blurEnabled: Boolean,
+    blurStrength: Float
+): Int {
+    if (!useAnimatedLyrics) return 0
+    if (!blurEnabled || !(blurStrength > 0f)) return 2
+    var cap = 2
+    while (cap < 100 && cap * blurStrength < 10f) cap++
+    return cap
+}
+
+internal fun cappedLyricLineDistance(currentLineIndex: Int, index: Int, cap: Int): Int {
+    val distance = if (currentLineIndex != -1) abs(currentLineIndex - index) else 100
+    return distance.coerceAtMost(cap)
 }
 
 internal fun resolveCurrentLineIndex(

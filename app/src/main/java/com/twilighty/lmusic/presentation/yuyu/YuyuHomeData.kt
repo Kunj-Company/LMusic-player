@@ -19,12 +19,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -51,25 +49,15 @@ class YuyuHomePreferences @Inject constructor(
 ) {
     private val showClassicSectionsKey = booleanPreferencesKey("show_classic_home_sections")
 
-    /** When on, Home also shows the old album collage and the Daily Mix section. Default off. */
+    /**
+     * Old "Show classic Home sections" switch. The sections were removed (2026-12-03); the key
+     * stays so the stored value is not orphaned. Nothing reads it.
+     */
     val showClassicSections: Flow<Boolean> =
         context.yuyuHomeDataStore.data.map { it[showClassicSectionsKey] ?: false }
 
     suspend fun setShowClassicSections(enabled: Boolean) {
         context.yuyuHomeDataStore.edit { it[showClassicSectionsKey] = enabled }
-    }
-}
-
-/** Used by Settings › Appearance for the "Show classic Home sections" switch. */
-@HiltViewModel
-class YuyuHomeSettingsViewModel @Inject constructor(
-    private val preferences: YuyuHomePreferences,
-) : ViewModel() {
-    val showClassicSections: StateFlow<Boolean> = preferences.showClassicSections
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    fun setShowClassicSections(enabled: Boolean) {
-        viewModelScope.launch { preferences.setShowClassicSections(enabled) }
     }
 }
 
@@ -104,9 +92,6 @@ class YuyuHomeViewModel @Inject constructor(
     /** On-device smart mixes (empty while the experimental smart layer is off). */
     private val _smartMixes = MutableStateFlow<List<MadeForYouMix>>(emptyList())
     val smartMixes: StateFlow<List<MadeForYouMix>> = _smartMixes.asStateFlow()
-
-    val showClassicSections: StateFlow<Boolean> = preferences.showClassicSections
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _recentlyAdded = MutableStateFlow<List<Song>>(emptyList())
     val recentlyAdded: StateFlow<List<Song>> = _recentlyAdded.asStateFlow()

@@ -59,7 +59,6 @@ data class SettingsUiState(
     val playerThemePreference: String = ThemePreference.ALBUM_ART,
     val albumArtPaletteStyle: AlbumArtPaletteStyle = AlbumArtPaletteStyle.default,
     val albumArtColorAccuracy: Int = AlbumArtColorAccuracy.DEFAULT,
-    val mockGenresEnabled: Boolean = false,
     val navBarCornerRadius: Int = 32,
     val navBarStyle: String = NavBarStyle.DEFAULT,
     val navBarCompactMode: Boolean = false,
@@ -142,7 +141,6 @@ private sealed interface SettingsUiUpdate {
         val playerThemePreference: String,
         val albumArtPaletteStyle: AlbumArtPaletteStyle,
         val albumArtColorAccuracy: Int,
-        val mockGenresEnabled: Boolean,
         val navBarCornerRadius: Int,
         val navBarStyle: String,
         val navBarCompactMode: Boolean,
@@ -497,7 +495,6 @@ class SettingsViewModel @Inject constructor(
                 themePreferencesRepository.playerThemePreferenceFlow,
                 themePreferencesRepository.albumArtPaletteStyleFlow,
                 themePreferencesRepository.albumArtColorAccuracyFlow,
-                userPreferencesRepository.mockGenresEnabledFlow,
                 userPreferencesRepository.navBarCornerRadiusFlow,
                 userPreferencesRepository.navBarStyleFlow,
                 userPreferencesRepository.navBarCompactModeFlow,
@@ -512,14 +509,13 @@ class SettingsViewModel @Inject constructor(
                     playerThemePreference = values[2] as String,
                     albumArtPaletteStyle = values[3] as AlbumArtPaletteStyle,
                     albumArtColorAccuracy = values[4] as Int,
-                    mockGenresEnabled = values[5] as Boolean,
-                    navBarCornerRadius = values[6] as Int,
-                    navBarStyle = values[7] as String,
-                    navBarCompactMode = values[8] as Boolean,
-                    libraryNavigationMode = values[9] as String,
-                    carouselStyle = values[10] as String,
-                    launchTab = values[11] as String,
-                    showPlayerFileInfo = values[12] as Boolean
+                    navBarCornerRadius = values[5] as Int,
+                    navBarStyle = values[6] as String,
+                    navBarCompactMode = values[7] as Boolean,
+                    libraryNavigationMode = values[8] as String,
+                    carouselStyle = values[9] as String,
+                    launchTab = values[10] as String,
+                    showPlayerFileInfo = values[11] as Boolean
                 )
             }.collect { update ->
                 _uiState.update { state ->
@@ -529,7 +525,6 @@ class SettingsViewModel @Inject constructor(
                         playerThemePreference = update.playerThemePreference,
                         albumArtPaletteStyle = update.albumArtPaletteStyle,
                         albumArtColorAccuracy = update.albumArtColorAccuracy,
-                        mockGenresEnabled = update.mockGenresEnabled,
                         navBarCornerRadius = update.navBarCornerRadius,
                         navBarStyle = update.navBarStyle,
                         navBarCompactMode = update.navBarCompactMode,
@@ -695,12 +690,6 @@ class SettingsViewModel @Inject constructor(
             aiPreferencesRepository.isSafeTokenLimitEnabled.collect { enabled ->
                 _uiState.update { it.copy(isSafeTokenLimitEnabled = enabled) }
             }
-        }
-    }
-
-    fun setAppRebrandDialogShown(wasShown: Boolean) {
-        viewModelScope.launch {
-            userPreferencesRepository.setAppRebrandDialogShown(wasShown)
         }
     }
 

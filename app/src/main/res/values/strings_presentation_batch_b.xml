@@ -21,7 +21,7 @@
     <!-- PlaylistDetailScreen -->
     <string name="presentation_batch_b_sort_songs">Sort Songs</string>
     <string name="presentation_batch_b_more_options">More Options</string>
-    <string name="presentation_batch_b_play_it">Play it</string>
+    <string name="presentation_batch_b_play_it">Play</string>
     <string name="presentation_batch_b_add_songs">Add songs</string>
     <string name="presentation_batch_b_add">Add</string>
     <string name="presentation_batch_b_remove_songs">Remove songs</string>
@@ -61,7 +61,7 @@
 
     <!-- RecentlyPlayedScreen -->
     <string name="presentation_batch_b_recently_played_title">Recently Played</string>
-    <string name="presentation_batch_b_play_latest">Play latest</string>
+    <string name="presentation_batch_b_play_latest">Play</string>
     <string name="presentation_batch_b_recent_empty_title">No recent plays in %1$s</string>
     <string name="presentation_batch_b_recent_empty_subtitle">Change the range or play more songs to fill this timeline.</string>
     <string name="presentation_batch_b_queue_recently_played">Recently Played</string>

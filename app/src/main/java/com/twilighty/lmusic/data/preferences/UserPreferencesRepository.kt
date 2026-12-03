@@ -233,12 +233,6 @@ constructor(
                 preferences[PreferencesKeys.APP_REBRAND_DIALOG_SHOWN] ?: false
             }
 
-    suspend fun setAppRebrandDialogShown(wasShown: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[PreferencesKeys.APP_REBRAND_DIALOG_SHOWN] = wasShown
-        }
-    }
-
     val beta05CleanInstallDisclaimerDismissedFlow: Flow<Boolean> =
         dataStore.data.map { preferences ->
             preferences[PreferencesKeys.BETA_05_CLEAN_INSTALL_DISCLAIMER_DISMISSED] ?: false
@@ -1272,15 +1266,6 @@ constructor(
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_STORAGE_FILTER] = filter.name
         }
-    }
-
-    val mockGenresEnabledFlow: Flow<Boolean> =
-            dataStore.data.map { preferences ->
-                preferences[PreferencesKeys.MOCK_GENRES_ENABLED] ?: false // Default to false
-            }
-
-    suspend fun setMockGenresEnabled(enabled: Boolean) {
-        dataStore.edit { preferences -> preferences[PreferencesKeys.MOCK_GENRES_ENABLED] = enabled }
     }
 
     companion object {

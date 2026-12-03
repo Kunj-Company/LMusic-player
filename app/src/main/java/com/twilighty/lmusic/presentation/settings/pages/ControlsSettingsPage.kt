@@ -145,7 +145,7 @@ fun ControlsSettingsPage(ctx: SettingsPageContext) {
         )
     }
 
-    SettingsGroup(title = stringResource(R.string.settings2_controls_haptics)) {
+    SettingsGroup {
         // Level (Off / Subtle / Full / Strong) and seek ticks. Off also clears the legacy
         // haptics switch.
         SettingsRow(ctx, ROW_HAPTICS) {

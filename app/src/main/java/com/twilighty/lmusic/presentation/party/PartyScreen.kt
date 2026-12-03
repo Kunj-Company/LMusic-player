@@ -235,7 +235,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.runningContent(
     }
 
     item(key = "next_h") {
-        YuyuSectionHeader(title = "Up next", modifier = Modifier.padding(horizontal = 16.dp))
+        YuyuSectionHeader(title = "Queue", modifier = Modifier.padding(horizontal = 16.dp))
     }
     if (state.upNext.isEmpty()) {
         item(key = "next_empty") {

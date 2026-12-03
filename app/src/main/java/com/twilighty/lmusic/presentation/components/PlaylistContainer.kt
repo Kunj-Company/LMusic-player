@@ -544,8 +544,7 @@ fun PlaylistItem(
 @Composable
 fun CreatePlaylistDialogRedesigned(
     onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
-    onGenerateClick: () -> Unit
+    onCreate: (String) -> Unit
 ) {
     var playlistName by remember { mutableStateOf("") }
 

@@ -253,6 +253,12 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingSearchResults(
         viewModel.openCollection(collection)
         onResultUsed()
     }
+    // Built here, not inside the list builder, so it is the same instance on every pass and the
+    // rows that use it can skip.
+    val moreOptions: (T) -> Unit = { track ->
+        viewModel.saveForOptions(track)
+        onSongMoreOptionsClick(toSong(track))
+    }
 
     LazyColumn(
         state = if (page != null) listState else resultsListState,
@@ -269,7 +275,7 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingSearchResults(
                 onRetry = { viewModel.retryPage() },
                 onPlay = playTracks,
                 onOpen = openCollection,
-                onMoreOptions = { track -> viewModel.saveForOptions(track); onSongMoreOptionsClick(toSong(track)) },
+                onMoreOptions = moreOptions,
             )
             return@LazyColumn
         }
@@ -366,7 +372,7 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingSearchResults(
                         currentPlayingSongId = currentPlayingSongId,
                         isPlaying = isPlaying,
                         onPlay = playTracks,
-                        onMoreOptions = { track -> viewModel.saveForOptions(track); onSongMoreOptionsClick(toSong(track)) },
+                        onMoreOptions = moreOptions,
                     )
                 }
                 collectionRow("stream_artists", R.string.search_rv_section_artists, artists, SearchFilterType.ARTISTS, onTypeFilterChange, openCollection)
@@ -386,7 +392,7 @@ fun <T : StreamingTrack, C : StreamingCollection> StreamingSearchResults(
                     currentPlayingSongId = currentPlayingSongId,
                     isPlaying = isPlaying,
                     onPlay = playTracks,
-                    onMoreOptions = { track -> viewModel.saveForOptions(track); onSongMoreOptionsClick(toSong(track)) },
+                    onMoreOptions = moreOptions,
                 )
             }
             SearchFilterType.ALBUMS -> collectionList("stream_albums", albums, openCollection)
@@ -454,7 +460,8 @@ private fun <T : StreamingTrack> LazyListScope.trackItems(
         EnhancedSongListItem(
             modifier = Modifier.padding(horizontal = SearchGutter, vertical = 2.dp),
             song = song,
-            isPlaying = isPlaying,
+            // Only the current row is told about play/pause, so the other rows skip when it toggles.
+            isPlaying = isPlaying && currentPlayingSongId == song.id,
             isCurrentSong = currentPlayingSongId == song.id,
             onMoreOptionsClick = { onMoreOptions(track) },
             onClick = { onPlay(queue, track, queueName) },

@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,16 @@ import com.twilighty.lmusic.R
 val SmartImageCompactListTargetSize = Size(96, 96)
 val SmartImageListTargetSize = Size(128, 128)
 private val DefaultSmartImageSize = Size(300, 300)
+
+/**
+ * The decode size for a square thumbnail shown at [displaySize], in pixels. Small list thumbnails
+ * should pass this as `targetSize` instead of decoding the 300 px default.
+ */
+@Composable
+fun rememberSmartImageTargetSize(displaySize: Dp): Size {
+    val px = with(LocalDensity.current) { displaySize.roundToPx() }.coerceAtLeast(1)
+    return remember(px) { Size(px, px) }
+}
 
 @Composable
 fun SmartImage(
@@ -108,6 +120,8 @@ fun SmartImage(
         } else {
             ImageRequest.Builder(context)
                 .data(model)
+                // Coil only fades results that were loaded or decoded: a memory-cache hit is
+                // shown at once, with no fade (CrossfadeTransition.Factory returns no transition).
                 .crossfade(crossfadeDurationMillis)
                 .diskCachePolicy(if (useDiskCache) CachePolicy.ENABLED else CachePolicy.DISABLED)
                 .memoryCachePolicy(if (useMemoryCache) CachePolicy.ENABLED else CachePolicy.DISABLED)

@@ -57,7 +57,12 @@ fun AlbumCarouselSection(
      * True while the full player is on screen. Song changes that did not come from a swipe then
      * blur-dissolve to the new cover; otherwise the carousel jumps to it.
      */
-    dissolveVisibleProvider: () -> Boolean = { true }
+    dissolveVisibleProvider: () -> Boolean = { true },
+    /**
+     * False while the carousel is composed but hidden (the collapsed player keeps it ready): the
+     * covers next to the current one are then not decoded until this turns true.
+     */
+    prefetchNeighborsProvider: () -> Boolean = { true }
 ) {
     if (queue.isEmpty()) return
 
@@ -97,11 +102,11 @@ fun AlbumCarouselSection(
         buildQueueOccurrenceKeys(queue)
     }
 
-    PrefetchAlbumNeighbors(
+    AlbumNeighborPrefetch(
         isActive = expansionFraction > 0.08f,
+        activeProvider = prefetchNeighborsProvider,
         pagerState = carouselState.pagerState,
         queue = queue,
-        radius = 1,
         targetSize = targetSize,
         anchorIndex = effectiveTargetIndex
     )
@@ -317,6 +322,30 @@ fun AlbumCarouselSection(
             }
         )
     }
+}
+
+/**
+ * Reads [activeProvider] in a scope of its own, so the player sheet crossing the point where the
+ * prefetch starts does not recompose the carousel.
+ */
+@Composable
+private fun AlbumNeighborPrefetch(
+    isActive: Boolean,
+    activeProvider: () -> Boolean,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    queue: ImmutableList<Song>,
+    targetSize: Size,
+    anchorIndex: Int
+) {
+    val isActiveNow by remember(activeProvider) { derivedStateOf { activeProvider() } }
+    PrefetchAlbumNeighbors(
+        isActive = isActive && isActiveNow,
+        pagerState = pagerState,
+        queue = queue,
+        radius = 1,
+        targetSize = targetSize,
+        anchorIndex = anchorIndex
+    )
 }
 
 private fun resolveCurrentQueueIndex(

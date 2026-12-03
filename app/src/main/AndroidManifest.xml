@@ -97,12 +97,6 @@
             android:theme="@style/Theme.LMusic" />
 
         <activity
-            android:name=".presentation.gdrive.auth.GDriveLoginActivity"
-            android:exported="false"
-            android:label="Google Drive Login"
-            android:theme="@style/Theme.LMusic" />
-
-        <activity
             android:name=".presentation.qqmusic.auth.QqMusicLoginActivity"
             android:exported="false"
             android:label="QQ Music Login"

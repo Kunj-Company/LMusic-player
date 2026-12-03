@@ -37,6 +37,7 @@ import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.database.NavidromePlaylistEntity
 import com.twilighty.lmusic.data.model.Song
 import com.twilighty.lmusic.presentation.components.SmartImage
+import com.twilighty.lmusic.presentation.components.rememberSmartImageTargetSize
 import com.twilighty.lmusic.ui.theme.GoogleSansRounded
 import com.twilighty.lmusic.utils.formatTimeAgo
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -467,6 +468,7 @@ private fun SongCard(
                         contentDescription = song.title,
                         contentScale = ContentScale.Crop,
                         shape = RoundedCornerShape(8.dp),
+                        targetSize = rememberSmartImageTargetSize(48.dp),
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -541,6 +543,7 @@ private fun PlaylistCard(
                         contentDescription = playlist.name,
                         contentScale = ContentScale.Crop,
                         shape = RoundedCornerShape(12.dp),
+                        targetSize = rememberSmartImageTargetSize(56.dp),
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

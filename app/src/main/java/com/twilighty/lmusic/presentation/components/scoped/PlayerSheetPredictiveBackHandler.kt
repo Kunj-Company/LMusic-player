@@ -20,7 +20,11 @@ import kotlin.coroutines.cancellation.CancellationException
 @OptIn(UnstableApi::class)
 @Composable
 internal fun PlayerSheetPredictiveBackHandler(
-    enabled: Boolean,
+    /**
+     * Read here, in this small scope: it flips when a sheet drag starts or ends, and as a value it
+     * recomposed the whole sheet host on those frames.
+     */
+    enabledProvider: () -> Boolean,
     playerViewModel: PlayerViewModel,
     sheetCollapsedTargetY: Float,
     sheetExpandedTargetY: Float,
@@ -30,6 +34,7 @@ internal fun PlayerSheetPredictiveBackHandler(
     registrationKey: Any?
 ) {
     val scope = rememberCoroutineScope()
+    val enabled = enabledProvider()
     key(registrationKey) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             PredictiveBackHandler(enabled = enabled) { progressFlow ->
