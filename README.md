@@ -1,15 +1,17 @@
 # LMusic
 
-A local music player for Android 13 and newer, written in Kotlin with Jetpack Compose.
-LMusic is built on top of [PixelPlayer](https://github.com/theovilardo/PixelPlayer)
-(the last MIT-licensed version) and adds a Yuyu-styled look, a richer tag editor with
-metadata autofill, and deeper listening analytics.
+A music player for Android 13 and newer, written in Kotlin with Jetpack Compose. It plays
+the music on your phone first, and can also stream and download from YouTube Music and
+JioSaavn. LMusic is built on top of [PixelPlayer](https://github.com/theovilardo/PixelPlayer)
+(the last MIT-licensed version) and adds a Yuyu-styled look, a built-in equalizer, a richer
+tag editor with metadata autofill, deeper listening analytics and a Wear OS app that works
+on its own.
 
 Made by **Abhiram NJ** ([Twilight Abhi](https://github.com/twilighty-abhi)).
 
 ## Install
 
-1. Open the [latest release](https://github.com/twilighty-abhi/LMusic-player/releases/latest)
+1. Open the [latest release](https://github.com/Kunj-Company/LMusic-player/releases/latest)
    on your phone and download `LMusic-<version>.apk`.
 2. Open the file. The first time, Android asks you to allow installs from your browser
    or **My Files** — allow it once.
@@ -19,6 +21,20 @@ Every push to `main` also builds an APK — open the run under **Actions** and d
 from **Artifacts**.
 
 ## What LMusic adds
+
+**YouTube Music and JioSaavn**
+- Search, browse feeds, albums, artists and playlists, start radio and see synced lyrics,
+  from redesigned pages with Feed, Library and Search tabs.
+- Download songs as tagged files (`Music/LMusic/YouTube Music`, `Music/LMusic/JioSaavn`) and
+  import playlists into your library. Sign in to see your own library and sync likes.
+- Offline first: your phone's songs never go online, and streaming services are only searched
+  when you pick their chip. Your mix uses only songs that play offline.
+
+**Equalizer that runs inside the player**
+- Simple, graphic and parametric modes, presets, bass / mid / treble, undo, hold to compare
+  and a collapsible response curve.
+- It processes the audio itself, so it sounds the same on every phone, speaker and headphone,
+  with a separate profile per output.
 
 **Yuyu design system**
 - Ink-and-paper palette from Yuyu (light and dark), Ember accent, Yuyu radius scale.
@@ -55,6 +71,26 @@ from **Artifacts**.
 - Hand playback between watch and phone at the same spot, streams included.
 - Bezel and crown scroll one item per click.
 
+### New in 1.5.1
+
+- **Report a problem** (Settings › About): opens a prefilled bug report on GitHub with a preview
+  of exactly what is sent. Passwords, tokens, link parameters, e-mail and IP addresses and folder
+  names are removed first, and nothing is sent automatically. Errors that used to vanish are kept
+  on the phone so they can be attached.
+- Smoother full player and bottom sheets; compact Library header with the tab picker in the title row.
+- Clearer labels (Like, Queue, Play next), real shuffle for albums and genres, and removal of
+  features that did nothing (side drawer, DJ Mashup, the old Daily Mix page, the Google Drive placeholder).
+
+### New in 1.5
+
+- Built-in equalizer, redesigned YouTube Music and JioSaavn pages, YouTube Music sign-in that works,
+  and long YouTube songs that start in seconds.
+- New Search (top result, sections, genre tiles with your own artwork), new Settings (search and the
+  six settings you change most), liquid-glass navigation bar, Recap stories, smart crossfade, bedside
+  clock for the sleep timer, online synced lyrics, 120 Hz.
+- Backups include streamed songs, skip history and streaming settings, match your stats to songs on a
+  new phone, and can run weekly on their own.
+
 ### New in 1.4
 
 - Noise generator in Focus, Sleep space, charging screensaver (OLED-safe, Open-Meteo weather), Quick
@@ -80,12 +116,20 @@ from **Artifacts**.
 ## Everything from PixelPlayer is still there
 
 Queue with drag-and-drop, shuffle and repeat, playlists, gapless playback, sleep timer
-(including end of track), folders, genres, search, Daily Mix, lyrics (LRCLIB), equalizer,
-crossfade/transitions, widgets, Chromecast, Android Auto, Wear OS companion, backups,
-and the online sources (Jellyfin, Navidrome, Google Drive, Telegram, Netease, QQ Music).
+(including end of track), folders, genres, search, lyrics, crossfade/transitions, widgets,
+Chromecast, Android Auto, backups, and the other online sources (Jellyfin, Navidrome /
+Subsonic, Telegram, Netease, QQ Music).
 
-Not part of LMusic's own plan but kept as-is: lyrics, equalizer, crossfade, widgets,
-Chromecast, Android Auto, Wear OS and the online music sources.
+Kept from PixelPlayer as they were: widgets, Chromecast, Android Auto and the online sources
+other than YouTube Music and JioSaavn.
+
+## Report a problem
+
+In the app: **Settings › About › Report a problem** (or search Settings for "bug"). After a
+crash, LMusic offers the same report the next time it opens. Both open a prefilled
+[bug report](https://github.com/Kunj-Company/LMusic-player/issues/new?template=bug.yml) on
+GitHub; you need a free GitHub account to post it. You can also open an issue directly from the
+[issues page](https://github.com/Kunj-Company/LMusic-player/issues/new/choose).
 
 ## Build it yourself
 
@@ -93,8 +137,13 @@ Open the project in Android Studio (Ladybug or newer, JDK 21) and run the `app`
 configuration, or:
 
 ```bash
+./gradlew :app:assembleDebug     # installs next to the release app as "LMusic D"
 ./gradlew :app:assembleRelease   # APK per ABI; LMusic releases ship the arm64-v8a one
+./gradlew :app:testDebugUnitTest :wear:testDebugUnitTest
 ```
+
+Live tests that call YouTube Music, JioSaavn or the lyrics services only run with
+`YTMUSIC_LIVE=1`, `JIOSAAVN_LIVE=1` or `LYRICS_LIVE=1` set.
 
 ### Signing
 
@@ -115,12 +164,25 @@ APKs install as updates only when every build is signed with the same key.
   Switching keys changes the signature once: uninstall the CI-signed app first
   (back up from Settings → Backup if you want to keep stats).
 
+## Contributing
+
+Work goes issue → branch → small commits → pull request. Each piece of work has an issue, a
+branch (`feature/…`, `fix/…`, `docs/…`), commits in
+[Conventional Commits](https://www.conventionalcommits.org) form (`fix(player): …`), and a pull
+request that says `Closes #N`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the workflow section in
+[CLAUDE.md](CLAUDE.md).
+
 ## Releasing
 
-Bump `APP_VERSION_NAME` in `gradle.properties` (e.g. `1.1.0`), add
-`release-notes/v1.1.0.md`, and push to `main`. The workflow sees there's no release
-for that version yet, builds the APK and publishes **LMusic v1.1.0** with it (and creates
-the tag). Pushing a `v*` tag yourself works too. Other pushes just build an APK artifact.
+Bump `APP_VERSION_NAME` in `gradle.properties` (e.g. `1.6.0`), add an entry to the in-app
+changelog (`ChangelogBottomSheet` and `strings_lmusic_changelog.xml`) and
+`release-notes/v1.6.0.md`, and merge into `main`. The workflow sees there's no release for that
+version yet, builds the APK and publishes **LMusic v1.6.0** with it (and creates the tag). Pushing
+a `v*` tag yourself works too. Other pushes just build an APK artifact.
+
+Releases with several branches go through an `integration/X.Y.Z` branch first. To publish an APK
+you built and tested yourself instead, pause the *Build & Release* workflow while merging and
+upload it with `gh release create vX.Y.Z LMusic-X.Y.Z.apk --notes-file release-notes/vX.Y.Z.md`.
 
 ## Credits and licence
 
