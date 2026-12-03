@@ -96,6 +96,22 @@ internal object AiProviderSupport {
         }.distinct()
     }
 
+    /**
+     * The message shown when no provider in the chain answered. [failures] holds one
+     * "PROVIDER: reason" line per provider that was tried; providers without a key are not tried.
+     */
+    fun describeChainFailure(failures: List<String>): String = when {
+        failures.isEmpty() ->
+            "No API key configured. Go to Settings → AI Integration to set up your API key."
+        failures.all { it.contains("cooldown") } ->
+            "All AI providers are on cooldown after recent errors. Wait a few minutes and try again."
+        failures.size == 1 ->
+            "AI generation failed: ${failures.first()}"
+        else ->
+            "AI generation failed after trying ${failures.size} providers:\n" +
+                failures.joinToString("\n") { "• $it" }
+    }
+
     fun selectRecoveryModel(
         currentModel: String,
         defaultModel: String,

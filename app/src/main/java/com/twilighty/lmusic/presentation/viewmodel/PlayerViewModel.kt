@@ -513,37 +513,13 @@ class PlayerViewModel @Inject constructor(
             initialValue = CarouselStyle.DEFAULT
         )
 
-    val hasActiveAiProviderApiKey: StateFlow<Boolean> = combine(
-        aiPreferencesRepository.aiProvider,
-        aiPreferencesRepository.geminiApiKey,
-        aiPreferencesRepository.deepseekApiKey,
-        aiPreferencesRepository.groqApiKey,
-        aiPreferencesRepository.mistralApiKey,
-        aiPreferencesRepository.nvidiaApiKey,
-        aiPreferencesRepository.kimiApiKey,
-        aiPreferencesRepository.glmApiKey,
-        aiPreferencesRepository.openaiApiKey
-    ) { values ->
-        val provider = values[0]
-        val gemini = values[1]
-        val deepseek = values[2]
-        val groq = values[3]
-        val mistral = values[4]
-        val nvidia = values[5]
-        val kimi = values[6]
-        val glm = values[7]
-        val openai = values[8]
-        when (provider) {
-            "DEEPSEEK" -> deepseek.isNotBlank()
-            "GROQ" -> groq.isNotBlank()
-            "MISTRAL" -> mistral.isNotBlank()
-            "NVIDIA" -> nvidia.isNotBlank()
-            "KIMI" -> kimi.isNotBlank()
-            "GLM" -> glm.isNotBlank()
-            "OPENAI" -> openai.isNotBlank()
-            else -> gemini.isNotBlank()
+    // Every provider, OpenRouter included, keeps its key under the same per-provider preference.
+    val hasActiveAiProviderApiKey: StateFlow<Boolean> = aiPreferencesRepository.aiProvider
+        .flatMapLatest { provider ->
+            aiPreferencesRepository.getApiKey(com.twilighty.lmusic.data.ai.provider.AiProvider.fromString(provider))
         }
-    }.distinctUntilChanged()
+        .map { apiKey -> apiKey.isNotBlank() }
+        .distinctUntilChanged()
         .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
