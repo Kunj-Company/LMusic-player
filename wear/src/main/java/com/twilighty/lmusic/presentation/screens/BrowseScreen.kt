@@ -99,10 +99,10 @@ fun BrowseScreen(
 
             item {
                 BrowseCategoryChip(
-                    label = "Favorites",
+                    label = "Liked songs",
                     icon = Icons.Rounded.Favorite,
                     iconTint = palette.favoriteActive,
-                    onClick = { onCategoryClick("favorites", "Favorites") },
+                    onClick = { onCategoryClick("favorites", "Liked songs") },
                 )
             }
 

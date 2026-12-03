@@ -110,7 +110,7 @@
     <string name="settings2_library_full_rescan_started">Full rescan started…</string>
     <string name="settings2_library_sync_finished">Library sync finished</string>
     <string name="settings2_library_rebuild_dialog_title">Rebuild database?</string>
-    <string name="settings2_library_rebuild_dialog_text">This will completely rebuild your music library from scratch. All imported lyrics, favorites, and custom metadata will be lost. This action cannot be undone.</string>
+    <string name="settings2_library_rebuild_dialog_text">This will completely rebuild your music library from scratch. All imported lyrics, liked songs, and custom metadata will be lost. This action cannot be undone.</string>
     <string name="settings2_library_rebuild_confirm">Rebuild database</string>
     <string name="settings2_library_rebuilding">Rebuilding database</string>
     <string name="settings2_library_rebuilding_started">Rebuilding database…</string>
@@ -168,8 +168,6 @@
     <string name="settings2_playback_devices">Devices</string>
     <string name="settings2_playback_headphones_resume">Resume when headphones reconnect</string>
     <string name="settings2_playback_headphones_resume_desc">If music paused because headphones disconnected, it starts again when they reconnect.</string>
-    <string name="settings2_playback_cast_autoplay">Start playing when casting connects</string>
-    <string name="settings2_playback_cast_autoplay_desc">Music starts at once after you connect to or disconnect from a cast device.</string>
 
     <!-- Sound (page id: audio) -->
     <string name="settings2_audio_equalizer">Equalizer</string>
@@ -226,13 +224,6 @@
     <string name="settings2_appearance_language">Language</string>
     <string name="settings2_appearance_language_desc">The app restarts its screen to apply the change.</string>
     <string name="settings2_appearance_screens">Screens</string>
-    <string name="settings2_appearance_home">Home</string>
-    <string name="settings2_appearance_classic_home">Show classic Home sections</string>
-    <string name="settings2_appearance_classic_home_desc">Album collage and Daily Mix below Your mix.</string>
-    <string name="settings2_appearance_collage_pattern">Collage pattern</string>
-    <string name="settings2_appearance_collage_pattern_desc">How the covers are arranged in the Your mix collage.</string>
-    <string name="settings2_appearance_collage_rotate">Rotate collage patterns</string>
-    <string name="settings2_appearance_collage_rotate_desc">Shows a different pattern each time you open Home.</string>
     <string name="settings2_appearance_start_layout">Start and layout</string>
     <string name="settings2_appearance_start_on">Start on</string>
     <string name="settings2_appearance_start_on_desc">The tab LMusic opens on.</string>
@@ -240,6 +231,8 @@
     <string name="settings2_appearance_library_tabs_desc">How you move between Library tabs.</string>
     <string name="settings2_appearance_library_tabs_row">Tab row</string>
     <string name="settings2_appearance_library_tabs_pill">Pill and grid</string>
+    <string name="settings2_appearance_reorder_library_tabs">Reorder Library tabs</string>
+    <string name="settings2_appearance_reorder_library_tabs_desc">Change the order of the tabs in your Library.</string>
     <string name="settings2_appearance_performance">Performance</string>
     <string name="settings2_appearance_smooth_corners">Smooth corners</string>
     <string name="settings2_appearance_smooth_corners_desc">Rounder, more natural corner shapes across the app.</string>

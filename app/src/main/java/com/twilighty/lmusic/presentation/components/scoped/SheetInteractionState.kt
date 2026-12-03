@@ -44,7 +44,7 @@ internal fun rememberSheetInteractionState(
     overallSheetTopCornerRadiusProvider: () -> Dp,
     playerContentActualBottomRadiusProvider: () -> Dp,
     useSmoothCorners: Boolean,
-    isDragging: Boolean,
+    isDraggingProvider: () -> Boolean,
     onAnimateSheet: suspend (
         targetExpanded: Boolean,
         animationSpec: AnimationSpec<Float>?,
@@ -56,7 +56,7 @@ internal fun rememberSheetInteractionState(
     onDraggingPlayerAreaChange: (Boolean) -> Unit
 ): SheetInteractionState {
     val useSmoothCornersState = rememberUpdatedState(useSmoothCorners)
-    val isDraggingState = rememberUpdatedState(isDragging)
+    val isDraggingProviderState = rememberUpdatedState(isDraggingProvider)
     val playerShadowShape = remember(
         overallSheetTopCornerRadiusProvider,
         playerContentActualBottomRadiusProvider,
@@ -67,7 +67,7 @@ internal fun rememberSheetInteractionState(
             bottomRadiusProvider = playerContentActualBottomRadiusProvider,
             useSmoothShapeProvider = {
                 useSmoothCornersState.value &&
-                    !isDraggingState.value &&
+                    !isDraggingProviderState.value() &&
                     !playerContentExpansionFraction.isRunning
             }
         )

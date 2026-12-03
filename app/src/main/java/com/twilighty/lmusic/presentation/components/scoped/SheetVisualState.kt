@@ -89,6 +89,13 @@ internal fun rememberSheetVisualState(
     // at ~60fps during drag gestures. The lambda captures Animatable refs and reads them at
     // layout time, same pattern as the horizontal padding providers above.
     val predictiveBackCollapseProgressState = rememberUpdatedState(predictiveBackCollapseProgress)
+    // The providers below read these through State instead of being rebuilt when they change.
+    // Rebuilt providers are new lambdas: the sheet's shape was recreated and the mini/full player
+    // layers recomposed when the sheet state flipped (mid-motion after a drag release) and on every
+    // frame of a predictive back gesture or a mini player dismiss swipe.
+    val currentSheetContentStateState = rememberUpdatedState(currentSheetContentState)
+    val predictiveBackSwipeEdgeState = rememberUpdatedState(predictiveBackSwipeEdge)
+    val swipeDismissProgressState = rememberUpdatedState(swipeDismissProgress)
     val visualSheetTranslationYProvider: () -> Float = remember(
         currentSheetTranslationY,
         sheetCollapsedTargetY
@@ -103,13 +110,13 @@ internal fun rememberSheetVisualState(
     val overallSheetTopCornerRadiusProvider: () -> Dp = remember(
         showPlayerContentArea,
         playerContentExpansionFraction,
-        predictiveBackCollapseProgress,
-        currentSheetContentState,
         navBarStyle,
         navBarCornerRadiusDp,
         isNavBarHidden
     ) {
         {
+            val predictiveBackCollapseProgress = predictiveBackCollapseProgressState.value
+            val currentSheetContentState = currentSheetContentStateState.value
             if (showPlayerContentArea) {
                 val collapsedCornerTarget = if (navBarStyle == NavBarStyle.FULL_WIDTH) {
                     32.dp
@@ -147,13 +154,13 @@ internal fun rememberSheetVisualState(
         playerContentExpansionFraction,
         isPlaying,
         hasCurrentSong,
-        predictiveBackCollapseProgress,
-        currentSheetContentState,
-        swipeDismissProgress,
         isNavBarHidden,
         navBarCornerRadiusDp
     ) {
         {
+            val predictiveBackCollapseProgress = predictiveBackCollapseProgressState.value
+            val currentSheetContentState = currentSheetContentStateState.value
+            val swipeDismissProgress = swipeDismissProgressState.value
             if (navBarStyle == NavBarStyle.FULL_WIDTH) {
                 val fraction = playerContentExpansionFraction.value
                 lerp(32.dp, 0.dp, fraction)
@@ -208,13 +215,13 @@ internal fun rememberSheetVisualState(
     // per-frame relayout. The lambda captures Animatable/Float refs and reads them at draw time.
     val currentHorizontalPaddingStartPxProvider: () -> Float = remember(
         showPlayerContentArea,
-        currentSheetContentState,
-        predictiveBackCollapseProgress,
-        predictiveBackSwipeEdge,
         collapsedStateHorizontalPaddingPx,
         playerContentExpansionFraction
     ) {
         {
+            val predictiveBackCollapseProgress = predictiveBackCollapseProgressState.value
+            val currentSheetContentState = currentSheetContentStateState.value
+            val predictiveBackSwipeEdge = predictiveBackSwipeEdgeState.value
             val currentPadding = if (showPlayerContentArea) {
                 androidx.compose.ui.util.lerp(collapsedStateHorizontalPaddingPx, 0f, playerContentExpansionFraction.value)
             } else {
@@ -238,13 +245,13 @@ internal fun rememberSheetVisualState(
 
     val currentHorizontalPaddingEndPxProvider: () -> Float = remember(
         showPlayerContentArea,
-        currentSheetContentState,
-        predictiveBackCollapseProgress,
-        predictiveBackSwipeEdge,
         collapsedStateHorizontalPaddingPx,
         playerContentExpansionFraction
     ) {
         {
+            val predictiveBackCollapseProgress = predictiveBackCollapseProgressState.value
+            val currentSheetContentState = currentSheetContentStateState.value
+            val predictiveBackSwipeEdge = predictiveBackSwipeEdgeState.value
             val currentPadding = if (showPlayerContentArea) {
                 androidx.compose.ui.util.lerp(collapsedStateHorizontalPaddingPx, 0f, playerContentExpansionFraction.value)
             } else {

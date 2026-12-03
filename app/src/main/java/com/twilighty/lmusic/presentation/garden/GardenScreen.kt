@@ -278,7 +278,6 @@ fun GardenSceneView(layout: GardenLayout, dark: Boolean, growKey: Int, modifier:
 private fun StageSection(s: GardenSnapshot) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(s.growth.stage.title, style = YuyuType.h2, color = Yuyu.text)
-        Text("Listening days: ${s.growth.listeningDays}", style = YuyuType.body, color = Yuyu.textMuted)
         Spacer(Modifier.height(4.dp))
         YuyuMeter(progress = s.growth.stageProgress, color = leafColor())
         Text(GardenGrowth.nextStageHint(s.growth), style = YuyuType.meta, color = Yuyu.textSecondary)

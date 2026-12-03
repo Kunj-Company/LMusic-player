@@ -43,7 +43,6 @@ private const val ROW_QUEUE_HISTORY = "show_queue_history"
 private const val ROW_KEEP_PLAYING = "keep_playing_in_background"
 private const val ROW_BATTERY = "battery_optimization"
 private const val ROW_HEADPHONES_RESUME = "resume_on_headset_reconnect"
-private const val ROW_CAST_AUTOPLAY = "disable_cast_autoplay"
 
 private const val SECTION_TRANSITIONS = "Transitions"
 private const val SECTION_SHUFFLE_QUEUE = "Shuffle and queue"
@@ -109,14 +108,6 @@ val playbackSearchEntries: List<SettingsSearchEntry> = listOf(
         keywords = listOf(
             "headphones", "headset", "earbuds", "bluetooth", "auto resume", "reconnect",
             "auto play headphones",
-        ),
-        section = SECTION_DEVICES,
-    ),
-    SettingsSearchEntry(
-        rowId = ROW_CAST_AUTOPLAY, pageId = PAGE_ID, title = "Start playing when casting connects",
-        keywords = listOf(
-            "cast", "chromecast", "auto-play on cast connect/disconnect", "autoplay", "auto play",
-            "tv", "speaker",
         ),
         section = SECTION_DEVICES,
     ),
@@ -214,15 +205,6 @@ fun PlaybackSettingsPage(ctx: SettingsPageContext) {
             onCheckedChange = { settingsViewModel.setResumeOnHeadsetReconnect(it) },
             leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_headphones_24) },
             modifier = Modifier.settingsRow(ctx, ROW_HEADPHONES_RESUME),
-        )
-        // Stored inverted as disable_cast_autoplay: switch ON = stored false.
-        SettingsSwitchRow(
-            title = stringResource(R.string.settings2_playback_cast_autoplay),
-            subtitle = stringResource(R.string.settings2_playback_cast_autoplay_desc),
-            checked = !uiState.disableCastAutoplay,
-            onCheckedChange = { startPlaying -> settingsViewModel.setDisableCastAutoplay(!startPlaying) },
-            leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_cast_24) },
-            modifier = Modifier.settingsRow(ctx, ROW_CAST_AUTOPLAY),
         )
     }
 }

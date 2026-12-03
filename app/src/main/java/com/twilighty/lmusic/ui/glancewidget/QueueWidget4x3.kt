@@ -85,7 +85,7 @@ class QueueWidget4x3 : GlanceAppWidget() {
                 WidgetPlayPause(context, info.isPlaying, size = 44.dp)
             }
             Spacer(GlanceModifier.height(10.dp))
-            WidgetOverline("Up next")
+            WidgetOverline("Queue")
             Spacer(GlanceModifier.height(4.dp))
             if (queue.isEmpty()) {
                 Box(

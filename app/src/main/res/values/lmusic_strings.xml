@@ -2,7 +2,7 @@
 <!-- Strings added by LMusic on top of LMusic. -->
 <resources>
     <!-- Appearance -->
-    <string name="lmusic_color_style_label">App colors</string>
+    <string name="lmusic_color_style_label">App colours</string>
     <string name="lmusic_color_style_desc">Yuyu design system or your wallpaper colors (Material You)</string>
     <string name="lmusic_color_style_yuyu">Yuyu</string>
     <string name="lmusic_color_style_material_you">Material You</string>

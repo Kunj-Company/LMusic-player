@@ -18,6 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** Spring that finishes opening the sheet after a drag release (no bounce: see [expandReleaseVelocity]). */
+internal const val EXPAND_RELEASE_SPRING_STIFFNESS = Spring.StiffnessMediumLow
+
 /**
  * Encapsulates vertical drag gesture state and target resolution for the player sheet.
  * Behavior is kept identical to the previous inline implementation.
@@ -109,8 +112,21 @@ internal class SheetVerticalDragGestureHandler(
 
         scope.launch {
             if (targetState == PlayerSheetState.EXPANDED) {
+                // Carry the finger's speed into the settle instead of restarting from standstill.
+                val releaseVelocity = expandReleaseVelocity(
+                    fingerVelocity = verticalVelocity,
+                    remainingPx = currentSheetTranslationY.value - expandedYProvider(),
+                    stiffness = EXPAND_RELEASE_SPRING_STIFFNESS
+                )
                 launch {
-                    onAnimateSheet(true, null, 0f)
+                    onAnimateSheet(
+                        true,
+                        spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = EXPAND_RELEASE_SPRING_STIFFNESS
+                        ),
+                        releaseVelocity
+                    )
                 }
                 onExpandSheetState()
             } else {

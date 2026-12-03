@@ -38,7 +38,7 @@
 
     <!-- PlaylistContainer -->
     <string name="presentation_batch_e_no_playlist_created">No playlist has been created.</string>
-    <string name="presentation_batch_e_new_playlist_hint">Touch the \'New Playlist\' button to start.</string>
+    <string name="presentation_batch_e_new_playlist_hint">Tap \'New\' to start.</string>
 
     <!-- PlaylistCreationDialogs: create flow -->
     <string name="presentation_batch_e_create_playlist_title">Create playlist</string>

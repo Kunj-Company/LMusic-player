@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +73,6 @@ fun PlaylistBottomSheet(
         if (searchQuery.isBlank()) playlistUiState.playlists
         else playlistUiState.playlists.filter { it.name.contains(searchQuery, true) }
     }
-    val hasActiveAiProviderApiKey by playerViewModel.hasActiveAiProviderApiKey.collectAsStateWithLifecycle()
 
     val selectedPlaylists = remember {
         mutableStateMapOf<String, Boolean>().apply {
@@ -198,18 +196,10 @@ fun PlaylistBottomSheet(
                         onDismiss = { showCreatePlaylistDialog = false },
                         onCreate = { name ->
                             // Pass all selected songs to the new playlist
-                            playlistViewModel.createPlaylist(name, songIds = songs.map { it.id })
+                            playlistViewModel.createPlaylist(name, songIds = songs.map { it.id }, announceCreation = false)
                             showCreatePlaylistDialog = false
                             onDismiss() // Close sheet after creation + add
                             playerViewModel.sendToast("Playlist created and songs added")
-                        },
-                        onGenerateClick = {
-                            showCreatePlaylistDialog = false
-                            if (hasActiveAiProviderApiKey) {
-                                playerViewModel.showAiPlaylistSheet()
-                            } else {
-                                playerViewModel.sendToast("Set your Gemini API key first")
-                            }
                         }
                     )
                 }

@@ -248,7 +248,7 @@ fun ArtistDetailScreen(
                                     }
                                 }
                                 YuyuPlayShuffleRow(
-                                    playLabel = "Play all",
+                                    playLabel = "Play",
                                     enabled = songs.isNotEmpty(),
                                     onPlay = {
                                         songs.firstOrNull()?.let { playerViewModel.showAndPlaySong(it, songs, artist.name) }
@@ -266,11 +266,7 @@ fun ArtistDetailScreen(
                                 ArtistStorySection(
                                     artistName = artist.name,
                                     state = storyState,
-                                    canPlay = songs.isNotEmpty(),
-                                    onPlaySong = { song -> playerViewModel.showAndPlaySong(song, songs, artist.name) },
-                                    onPlayArtist = {
-                                        songs.firstOrNull()?.let { playerViewModel.showAndPlaySong(it, songs, artist.name) }
-                                    }
+                                    onPlaySong = { song -> playerViewModel.showAndPlaySong(song, songs, artist.name) }
                                 )
                                 if (albumCount > 0) {
                                     YuyuSectionHeader(title = if (albumCount == 1) "Album" else "Albums")
@@ -309,7 +305,7 @@ fun ArtistDetailScreen(
                             if (isExpanded) {
                                 itemsIndexed(
                                     items = sectionSongs,
-                                    key = { songIndex, song -> "${sectionKey}_song_${song.id}_$songIndex" },
+                                    key = { _, song -> "${sectionKey}_song_${song.id}" },
                                     contentType = { _, _ -> "artist_section_song" }
                                 ) { songIndex, song ->
                                     ArtistAlbumSectionSongItem(
@@ -322,7 +318,8 @@ fun ArtistDetailScreen(
                                         songIndex = songIndex,
                                         songCount = section.songs.size,
                                         isCurrentSong = stablePlayerState.currentSong?.id == song.id,
-                                        isPlaying = stablePlayerState.isPlaying,
+                                        // Only the current row is told about play/pause, so the other rows skip when it toggles.
+                                        isPlaying = stablePlayerState.currentSong?.id == song.id && stablePlayerState.isPlaying,
                                         onSongClick = {
                                             playerViewModel.showAndPlaySong(song, section.songs)
                                         },

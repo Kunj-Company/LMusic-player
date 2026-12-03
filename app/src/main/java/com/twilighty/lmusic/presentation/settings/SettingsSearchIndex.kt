@@ -37,7 +37,7 @@ internal val settingsPageSearchEntries: List<SettingsSearchEntry> = listOf(
         rowId = "", pageId = SettingsPage.PLAYBACK.id, title = "Playback",
         keywords = listOf(
             "crossfade", "transitions", "shuffle", "smart shuffle", "queue history",
-            "background play", "keep playing", "battery optimization", "headphones", "cast",
+            "background play", "keep playing", "battery optimization", "headphones",
         ),
     ),
     SettingsSearchEntry(
@@ -52,7 +52,7 @@ internal val settingsPageSearchEntries: List<SettingsSearchEntry> = listOf(
         rowId = "", pageId = SettingsPage.APPEARANCE.id, title = "Appearance",
         keywords = listOf(
             "theme", "dark mode", "light", "colours", "colors", "material you", "language",
-            "home", "collage", "default tab", "start on", "library tabs", "smooth corners",
+            "default tab", "start on", "library tabs", "tab order", "smooth corners",
         ),
     ),
     SettingsSearchEntry(

@@ -8,26 +8,29 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.twilighty.lmusic.data.model.Song
@@ -54,11 +57,14 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     fullPlayerVisualState: FullPlayerVisualState,
     containerHeight: Dp,
     currentQueueSourceName: String,
-    currentSheetContentState: PlayerSheetState,
+    /** Read where it is needed, so the sheet state flipping does not recompose the full player. */
+    currentSheetStateProvider: () -> PlayerSheetState,
     carouselStyle: String,
     fullPlayerLoadingTweaks: FullPlayerLoadingTweaks,
     /** Read where it is needed, so a drag starting or ending does not recompose the full player. */
     isSheetDragGestureActiveProvider: () -> Boolean = { false },
+    /** Width of the whole sheet in px (0 = not known yet); see [fullPlayerAtFinalSize]. */
+    sheetFullWidthPxProvider: () -> Int = { 0 },
     /** Horizontal skip-swipe offset for the mini player content (draw phase). */
     miniContentOffsetXProvider: () -> Float = { 0f },
     miniContentWidthPx: Float = 1f,
@@ -96,7 +102,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                             alpha = (1f - playerContentExpansionFraction.value * 2f)
                                 .coerceIn(0f, 1f) * (1f - swipeFraction * 0.9f)
                         }
-                        .zIndex(miniPlayerZIndex)
+                        .zIndexInPlacement { miniPlayerZIndex }
                 ) {
                     MiniPlayerContentInternal(
                         song = currentSongNonNull,
@@ -137,10 +143,15 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     }
                 }
                 val fullPlayerRuntimePolicy = rememberFullPlayerRuntimePolicy(
-                    currentSheetState = currentSheetContentState,
+                    currentSheetStateProvider = currentSheetStateProvider,
                     expansionFraction = playerContentExpansionFraction,
                     bottomSheetOpenFraction = bottomSheetOpenFraction
                 )
+                // True while the lyrics sheet covers the player; see the layer below.
+                val fullPlayerOverlayOpen = remember { mutableStateOf(false) }
+                val onFullPlayerOverlayOpenChanged = remember {
+                    { open: Boolean -> fullPlayerOverlayOpen.value = open }
+                }
 
                 // Scoped queue collection: only the FullPlayer subtree observes
                 // the queue. Sibling MiniPlayer composable and the whole
@@ -150,17 +161,29 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
 
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .requiredHeight(containerHeight)
+                        .fullPlayerAtFinalSize(
+                            containerHeight = containerHeight,
+                            sheetFullWidthPxProvider = sheetFullWidthPxProvider
+                        )
                         .graphicsLayer {
                             // Read from FullPlayerVisualState lazy getters in the draw phase;
                             // these read Animatable.value internally → re-draw only, no recomposition.
                             alpha = fullPlayerVisualState.contentAlpha
+                            // The fade used to render the whole player into a full-screen offscreen
+                            // buffer on every frame of the transition. Its parts (top bar, the four
+                            // sections) do not overlap and each fades through a layer of its own, so
+                            // passing the alpha down gives the same picture without that buffer.
+                            // The lyrics sheet does lie over the sections: keep the buffer then.
+                            compositingStrategy = if (fullPlayerOverlayOpen.value) {
+                                CompositingStrategy.Auto
+                            } else {
+                                CompositingStrategy.ModulateAlpha
+                            }
                             translationY = fullPlayerVisualState.translationY
                             scaleX = fullPlayerScale
                             scaleY = fullPlayerScale
                         }
-                        .zIndex(fullPlayerZIndex)
+                        .zIndexInPlacement { fullPlayerZIndex }
                         .offset { fullPlayerOffset }
                 ) {
                     val latestInfrequentPlayerState = rememberUpdatedState(infrequentPlayerState)
@@ -210,12 +233,13 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                         isShuffleEnabled = infrequentPlayerState.isShuffleEnabled,
                         shuffleTransitionInProgress = infrequentPlayerState.isShuffleTransitionInProgress,
                         repeatMode = infrequentPlayerState.repeatMode,
-                        allowRealtimeUpdates = fullPlayerRuntimePolicy.allowRealtimeUpdates,
+                        allowRealtimeUpdatesProvider = fullPlayerRuntimePolicy.allowRealtimeUpdatesProvider,
                         expansionFractionProvider = expansionFractionProvider,
-                        currentSheetState = currentSheetContentState,
+                        currentSheetStateProvider = currentSheetStateProvider,
                         carouselStyle = carouselStyle,
                         loadingTweaks = fullPlayerLoadingTweaks,
                         isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
+                        onOverlayOpenChanged = onFullPlayerOverlayOpenChanged,
                         playerViewModel = playerViewModel,
                         currentPositionProvider = currentPositionProvider,
                         isPlayingProvider = isPlayingProvider,
@@ -272,6 +296,56 @@ private fun Modifier.miniPlayerContentInGrowingSheet(): Modifier = layout { meas
         placeable.placeRelative(0, (height - placeable.height) / 2)
     }
 }
+
+/**
+ * `Modifier.zIndex` with the value read while placing. The mini and the full player swap their
+ * order when the sheet is half open; read in composition, that recomposed both layers on a frame
+ * in the middle of the animation.
+ */
+private fun Modifier.zIndexInPlacement(zIndexProvider: () -> Float): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {
+            placeable.place(0, 0, zIndex = zIndexProvider())
+        }
+    }
+
+/**
+ * Measures the full player at the size it has when the sheet is open (the whole sheet's width, the
+ * container's height) and centres it in the sheet's growing content area.
+ *
+ * It used to fill that area's width, which changes on every frame of the transition because the
+ * mini player's side margins shrink to zero. So the whole full player was measured again each frame
+ * (every text, the carousel pager, the Scaffold's subcomposition), and its two `BoxWithConstraints`
+ * were recomposed each frame because the artwork size is derived from the width. Now its
+ * constraints never change while the sheet moves: a frame only places it.
+ *
+ * Vertically this is what `requiredHeight` did. Horizontally the content now has its final layout
+ * from the start instead of being up to one side margin narrower while it fades in.
+ */
+private fun Modifier.fullPlayerAtFinalSize(
+    containerHeight: Dp,
+    sheetFullWidthPxProvider: () -> Int
+): Modifier = layout { measurable, constraints ->
+    val width = sheetFullWidthPxProvider().takeIf { it > 0 } ?: constraints.maxWidth
+    val height = containerHeight.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    val reportedWidth = constraints.constrainWidth(width)
+    val reportedHeight = constraints.constrainHeight(height)
+    layout(reportedWidth, reportedHeight) {
+        placeable.place(
+            fullPlayerCenteredOffsetPx(available = reportedWidth, content = width),
+            fullPlayerCenteredOffsetPx(available = reportedHeight, content = height)
+        )
+    }
+}
+
+/**
+ * Offset that centres [content] in [available]; negative while the content is the larger one.
+ * Rounds like the framework does for a child that does not fit its constraints (towards zero).
+ */
+internal fun fullPlayerCenteredOffsetPx(available: Int, content: Int): Int =
+    (available - content) / 2
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -335,9 +409,9 @@ internal fun UnifiedPlayerPrewarmLayer(
                     isShuffleEnabled = infrequentPlayerState.isShuffleEnabled,
                     shuffleTransitionInProgress = infrequentPlayerState.isShuffleTransitionInProgress,
                     repeatMode = infrequentPlayerState.repeatMode,
-                    allowRealtimeUpdates = false,
+                    allowRealtimeUpdatesProvider = { false },
                     expansionFractionProvider = { 1f },
-                    currentSheetState = PlayerSheetState.EXPANDED,
+                    currentSheetStateProvider = { PlayerSheetState.EXPANDED },
                     carouselStyle = carouselStyle,
                     loadingTweaks = fullPlayerLoadingTweaks,
                     playerViewModel = playerViewModel,

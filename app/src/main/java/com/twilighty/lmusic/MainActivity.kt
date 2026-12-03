@@ -5,7 +5,6 @@ import com.twilighty.lmusic.presentation.navigation.navigateSafely
 // import androidx.compose.ui.platform.LocalView // No longer needed for this
 // import androidx.core.view.WindowInsetsCompat // No longer needed for this
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
@@ -51,13 +50,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +72,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -83,8 +79,6 @@ import androidx.compose.ui.platform.LocalView
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
-import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -96,8 +90,6 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
-import com.twilighty.lmusic.data.github.GitHubAnnouncementPropertiesService
-import com.twilighty.lmusic.data.github.PlayStoreAnnouncementRemoteConfig
 import com.twilighty.lmusic.data.preferences.AppThemeMode
 import com.twilighty.lmusic.data.preferences.NavBarStyle
 import com.twilighty.lmusic.data.preferences.sanitizeNavBarCornerRadius
@@ -107,23 +99,20 @@ import com.twilighty.lmusic.data.service.MusicService
 import com.twilighty.lmusic.data.worker.SyncManager
 import com.twilighty.lmusic.data.worker.SyncProgress
 import com.twilighty.lmusic.presentation.components.AllFilesAccessDialog
-import com.twilighty.lmusic.presentation.components.AppSidebarDrawer
 import com.twilighty.lmusic.presentation.components.BottomNavScrim
 import com.twilighty.lmusic.presentation.components.StatusBarScrim
-import com.twilighty.lmusic.presentation.components.CrashReportDialog
 import com.twilighty.lmusic.presentation.components.DismissUndoBar
-import com.twilighty.lmusic.presentation.components.DrawerDestination
 import com.twilighty.lmusic.presentation.components.MiniPlayerBottomSpacer
 import com.twilighty.lmusic.presentation.components.MiniPlayerHeight
+import com.twilighty.lmusic.presentation.components.NavBarDynamicShape
 import com.twilighty.lmusic.presentation.components.PlayerInternalNavigationBar
-import com.twilighty.lmusic.presentation.components.PlayStoreAnnouncementDefaults
-import com.twilighty.lmusic.presentation.components.PlayStoreAnnouncementDialog
-import com.twilighty.lmusic.presentation.components.PlayStoreAnnouncementUiModel
 import com.twilighty.lmusic.presentation.components.UnifiedPlayerSheetV2
 import com.twilighty.lmusic.presentation.components.calculatePlayerSheetCollapsedTargetY
 import com.twilighty.lmusic.presentation.components.liquidGlassNavBar
 import com.twilighty.lmusic.presentation.components.rememberLiquidGlassNavBarColors
 import com.twilighty.lmusic.presentation.components.rememberLiquidGlassNavBarState
+import com.twilighty.lmusic.presentation.components.navBarTopCornerRadiusTarget
+import com.twilighty.lmusic.presentation.components.rememberNavBarTopCornerRadiusProvider
 import com.twilighty.lmusic.presentation.components.LiquidGlassNavBarShadowElevation
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -146,7 +135,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import com.twilighty.lmusic.presentation.utils.AppHapticsConfig
 import com.twilighty.lmusic.presentation.utils.LocalAppHapticsConfig
 import com.twilighty.lmusic.presentation.utils.NoOpHapticFeedback
@@ -461,28 +449,6 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(android.content.Intent.EXTRA_STREAM)
     }
 
-    private fun openExternalUrl(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            LogUtils.w(this, "No activity available to open URL: $url")
-        }
-    }
-
-    private fun PlayStoreAnnouncementRemoteConfig.toUiModel(context: Context): PlayStoreAnnouncementUiModel {
-        val fallback = PlayStoreAnnouncementDefaults.localizedTemplate(context)
-        return fallback.copy(
-            enabled = enabled,
-            playStoreUrl = playStoreUrl ?: fallback.playStoreUrl,
-            title = title ?: fallback.title,
-            body = body ?: fallback.body,
-            primaryActionLabel = primaryActionLabel ?: fallback.primaryActionLabel,
-            dismissActionLabel = dismissActionLabel ?: fallback.dismissActionLabel,
-            linkPendingMessage = linkPendingMessage ?: fallback.linkPendingMessage,
-        )
-    }
-
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun SetupGateLoadingScreen() {
@@ -629,12 +595,10 @@ class MainActivity : ComponentActivity() {
                 Screen.Settings.route,
                 Screen.Accounts.route,
                 Screen.PlaylistDetail.route,
-                Screen.DailyMixScreen.route,
                 Screen.RecentlyPlayed.route,
                 Screen.GenreDetail.route,
                 Screen.AlbumDetail.route,
                 Screen.ArtistDetail.route,
-                Screen.DJSpace.route,
                 Screen.NavBarCrRad.route,
                 Screen.About.route,
                 Screen.EditTransition.route,
@@ -754,36 +718,6 @@ class MainActivity : ComponentActivity() {
             .collectAsStateWithLifecycle(initialValue = false)
         val navBarLiquidGlass = rememberLiquidGlassNavBarState(enabled = navBarLiquidGlassEnabled)
 
-        val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-        val scope = rememberCoroutineScope()
-        val announcementService = remember { GitHubAnnouncementPropertiesService() }
-        val context = LocalContext.current
-        var playStoreAnnouncement by remember {
-            mutableStateOf(PlayStoreAnnouncementDefaults.localizedTemplate(context))
-        }
-        var showPlayStoreAnnouncement by remember { mutableStateOf(false) }
-
-        LaunchedEffect(Unit) {
-            if (PlayStoreAnnouncementDefaults.LOCAL_PREVIEW_ENABLED) {
-                playStoreAnnouncement = PlayStoreAnnouncementDefaults.hardcodedPreview(this@MainActivity)
-                showPlayStoreAnnouncement = true
-                return@LaunchedEffect
-            }
-
-            announcementService.fetchPlayStoreAnnouncement()
-                .onSuccess { remoteConfig ->
-                    val resolvedAnnouncement = remoteConfig.toUiModel(this@MainActivity)
-                    playStoreAnnouncement = resolvedAnnouncement
-                    showPlayStoreAnnouncement = resolvedAnnouncement.enabled
-                }
-                .onFailure { throwable ->
-                    LogUtils.w(
-                        this@MainActivity,
-                        "Remote announcement unavailable. Keeping popup disabled. ${throwable.message ?: ""}",
-                    )
-                }
-        }
-
         LaunchedEffect(userPreferencesRepository) {
             userPreferencesRepository.clearDeprecatedPlayerSheetPreference()
         }
@@ -794,25 +728,6 @@ class MainActivity : ComponentActivity() {
             LocalAppHapticsConfig provides appHapticsConfig,
             LocalHapticFeedback provides scopedHapticFeedback,
             com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics provides lmusicHapticsEngine
-        ) {
-            AppSidebarDrawer(
-                drawerState = drawerState,
-                selectedRoute = currentRoute ?: Screen.Home.route,
-                onDestinationSelected = { destination ->
-                    scope.launch { drawerState.close() }
-                    when (destination) {
-                        DrawerDestination.Home -> navController.navigateSafely(Screen.Home.route) {
-                            popUpTo(Screen.Home.route) { inclusive = true }
-                        }
-                        DrawerDestination.Equalizer -> navController.navigateSafely(Screen.Equalizer.route)
-                        DrawerDestination.Settings -> navController.navigateSafely(Screen.Settings.route)
-                        DrawerDestination.Telegram -> {
-                            val intent = Intent(this@MainActivity, com.twilighty.lmusic.presentation.telegram.auth.TelegramLoginActivity::class.java)
-                            startActivity(intent)
-                        }
-                        else -> {}
-                    }
-                }
         ) {
 
                 Scaffold(
@@ -831,56 +746,49 @@ class MainActivity : ComponentActivity() {
                         val navBarElevation = LiquidGlassNavBarShadowElevation
                         val glassColors = rememberLiquidGlassNavBarColors()
 
-                        val playerContentActualBottomRadiusTargetValue by remember(
-                            navBarStyle,
-                            showPlayerContentArea,
-                            navBarCornerRadius,
-                            playerExpansionAnimatable,
-                        ) {
-                            derivedStateOf {
-                                val playerContentExpansionFraction = playerExpansionAnimatable.value
-                                if (navBarStyle == NavBarStyle.FULL_WIDTH) {
-                                    return@derivedStateOf lerp(navBarCornerRadius.dp, 26.dp, playerContentExpansionFraction)
-                                }
-
-                                if (showPlayerContentArea) {
-                                    if (playerContentExpansionFraction < 0.2f) {
-                                        lerp(12.dp, 26.dp, (playerContentExpansionFraction / 0.2f).coerceIn(0f, 1f))
-                                    } else {
-                                        26.dp
-                                    }
-                                } else {
-                                    navBarCornerRadius.dp
+                        // The bar's corners follow the player sheet. Everything here is read when
+                        // the shape is turned into an outline (see NavBarDynamicShape), so the sheet
+                        // moving no longer recomposes the bar on every frame.
+                        val isFullWidthNavBar = navBarStyle == NavBarStyle.FULL_WIDTH
+                        val navBarTopCornerRadiusProvider = rememberNavBarTopCornerRadiusProvider(
+                            targetProvider = remember(
+                                isFullWidthNavBar,
+                                showPlayerContentArea,
+                                navBarCornerRadius,
+                                playerExpansionAnimatable,
+                            ) {
+                                {
+                                    navBarTopCornerRadiusTarget(
+                                        isFullWidth = isFullWidthNavBar,
+                                        showPlayerContentArea = showPlayerContentArea,
+                                        navBarCornerRadius = navBarCornerRadius.dp,
+                                        expansionFraction = playerExpansionAnimatable.value
+                                    )
                                 }
                             }
-                        }
-
-                        val playerContentActualBottomRadius by animateDpAsState(
-                            targetValue = playerContentActualBottomRadiusTargetValue,
-                            animationSpec = androidx.compose.animation.core.spring(
-                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-                            ),
-                            label = "PlayerContentBottomRadius"
                         )
 
-                        val animatedNavBarCornerRadius by animateDpAsState(
+                        val animatedNavBarCornerRadiusState = animateDpAsState(
                             targetValue = navBarCornerRadius.dp,
                             animationSpec = tween(400),
                             label = "NavBarCornerRadius"
                         )
+                        val navBarBottomCornerRadiusProvider = remember(animatedNavBarCornerRadiusState) {
+                            { animatedNavBarCornerRadiusState.value }
+                        }
 
-                        val actualShape = remember(playerContentActualBottomRadius, showPlayerContentArea, navBarStyle, animatedNavBarCornerRadius) {
-                            val bottomRadius = if (navBarStyle == NavBarStyle.FULL_WIDTH) 0.dp else animatedNavBarCornerRadius
-                            AbsoluteSmoothCornerShape(
-                                cornerRadiusTL = playerContentActualBottomRadius,
-                                smoothnessAsPercentBR = 60,
-                                cornerRadiusTR = playerContentActualBottomRadius,
-                                smoothnessAsPercentTL = 60,
-                                cornerRadiusBL = bottomRadius,
-                                smoothnessAsPercentTR = 60,
-                                cornerRadiusBR = bottomRadius,
-                                smoothnessAsPercentBL = 60
+                        val actualShape = remember(
+                            navBarTopCornerRadiusProvider,
+                            navBarBottomCornerRadiusProvider,
+                            isFullWidthNavBar
+                        ) {
+                            NavBarDynamicShape(
+                                topRadiusProvider = navBarTopCornerRadiusProvider,
+                                bottomRadiusProvider = if (isFullWidthNavBar) {
+                                    { 0.dp }
+                                } else {
+                                    navBarBottomCornerRadiusProvider
+                                }
                             )
                         }
 
@@ -947,8 +855,8 @@ class MainActivity : ComponentActivity() {
                                     onSearchIconDoubleTap = onSearchIconDoubleTap,
                                     liquidGlass = navBarLiquidGlass,
                                     hazeState = navBarHazeState,
-                                    topCornerRadius = playerContentActualBottomRadius,
-                                    bottomCornerRadius = animatedNavBarCornerRadius,
+                                    topCornerRadiusProvider = navBarTopCornerRadiusProvider,
+                                    bottomCornerRadiusProvider = navBarBottomCornerRadiusProvider,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -997,8 +905,7 @@ class MainActivity : ComponentActivity() {
                                 navController = navController,
                                 paddingValues = innerPadding,
                                 userPreferencesRepository = userPreferencesRepository,
-                                onSearchBarActiveChange = { isSearchBarActive = it },
-                                onOpenSidebar = { scope.launch { drawerState.open() } }
+                                onSearchBarActiveChange = { isSearchBarActive = it }
                             )
                         }
 
@@ -1066,20 +973,8 @@ class MainActivity : ComponentActivity() {
                             playerViewModel = playerViewModel,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
-
-                        if (showPlayStoreAnnouncement) {
-                            PlayStoreAnnouncementDialog(
-                                announcement = playStoreAnnouncement,
-                                onDismiss = { showPlayStoreAnnouncement = false },
-                                onOpenPlayStore = { url ->
-                                    showPlayStoreAnnouncement = false
-                                    openExternalUrl(url)
-                                }
-                            )
-                        }
                     }
                 }
-            }
         }
 
         Trace.endSection()

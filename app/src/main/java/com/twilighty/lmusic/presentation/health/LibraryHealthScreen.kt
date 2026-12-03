@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,6 +77,9 @@ import com.twilighty.lmusic.presentation.yuyu.YuyuTopBar
 import com.twilighty.lmusic.presentation.yuyu.YuyuType
 
 private const val SECTION_PAGE = 60
+
+/** Songs awaiting review shown per page. Smaller than a section page: these rows are not lazy. */
+private const val REVIEW_PAGE = 20
 
 @Composable
 fun LibraryHealthScreen(
@@ -560,6 +564,9 @@ private fun ReviewCard(
     modifier: Modifier = Modifier,
 ) {
     var open by rememberSaveable { mutableStateOf(true) }
+    // The card is one list item, so its rows are not lazy: show a page at a time instead of
+    // composing every song awaiting review at once.
+    var shown by rememberSaveable { mutableStateOf(REVIEW_PAGE) }
     YuyuCard(modifier = modifier.fillMaxWidth().animateContentSize(), background = Yuyu.tintPeach, borderColor = Yuyu.border) {
         Row(
             Modifier.fillMaxWidth().clickable { open = !open },
@@ -573,7 +580,8 @@ private fun ReviewCard(
         }
         if (open) {
             Spacer(Modifier.size(4.dp))
-            items.forEach { item ->
+            items.take(shown).forEach { item ->
+              key(item.song.id) {
                 YuyuSongRow(
                     title = item.song.title,
                     subtitle = item.confidence?.let { stringResource(R.string.health_review_match, it) } ?: item.song.displayArtist,
@@ -594,6 +602,15 @@ private fun ReviewCard(
                             size = YuyuButtonSize.Small
                         )
                     }
+                )
+              }
+            }
+            if (items.size > shown) {
+                YuyuButton(
+                    text = stringResource(R.string.health_show_more, items.size - shown),
+                    onClick = { shown += REVIEW_PAGE },
+                    style = YuyuButtonStyle.Quiet,
+                    size = YuyuButtonSize.Small
                 )
             }
         }

@@ -77,6 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.presentation.components.CollapsibleCommonTopBar
+import com.twilighty.lmusic.presentation.components.CollapsingTopBarHeight
+import com.twilighty.lmusic.presentation.components.belowCollapsingTopBar
 import com.twilighty.lmusic.presentation.components.MiniPlayerHeight
 import com.twilighty.lmusic.presentation.netease.auth.NeteaseLoginActivity
 import com.twilighty.lmusic.presentation.jellyfin.auth.JellyfinLoginActivity
@@ -170,13 +172,11 @@ fun AccountsScreen(
     }
 
     Box(modifier = Modifier.nestedScroll(nestedScrollConnection).fillMaxSize()) {
-        val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
-
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().belowCollapsingTopBar(topBarHeight),
             contentPadding = PaddingValues(
-                top = currentTopBarHeightDp + 8.dp,
+                top = 8.dp,
                 start = 16.dp,
                 end = 16.dp,
                 bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
@@ -230,9 +230,13 @@ fun AccountsScreen(
                         } else null
                     )
                 }
-            } else {
+            }
+
+            // Services that can still be connected stay listed after the first account is linked.
+            if (uiState.disconnectedServices.isNotEmpty()) {
                 item {
                     EmptyAccountsCard(
+                        hasConnectedAccounts = uiState.connectedAccounts.isNotEmpty(),
                         disconnectedServices = uiState.disconnectedServices,
                         onConnect = { service ->
                             openService(
@@ -252,6 +256,8 @@ fun AccountsScreen(
             }
         }
 
+        // Only the bar reads the animated height, so only the bar recomposes while it collapses.
+        CollapsingTopBarHeight(topBarHeight) { currentTopBarHeightDp ->
         CollapsibleCommonTopBar(
             title = stringResource(R.string.settings_accounts_row_title),
             collapseFraction = collapseFraction,
@@ -260,6 +266,7 @@ fun AccountsScreen(
             expandedTitleStartPadding = 20.dp,
             collapsedTitleStartPadding = 68.dp
         )
+        }
     }
 }
 
@@ -528,13 +535,19 @@ private fun ConnectedAccountCard(
 
 @Composable
 private fun EmptyAccountsCard(
+    hasConnectedAccounts: Boolean,
     disconnectedServices: List<ExternalServiceAccount>,
     onConnect: (ExternalServiceAccount) -> Unit
 ) {
-    val noLinkedTitle = stringResource(R.string.presentation_batch_b_accounts_no_linked_title)
-    val noLinkedBody = stringResource(R.string.presentation_batch_b_accounts_no_linked_body)
+    val noLinkedTitle = stringResource(
+        if (hasConnectedAccounts) R.string.accounts_connect_more_title
+        else R.string.presentation_batch_b_accounts_no_linked_title
+    )
+    val noLinkedBody = stringResource(
+        if (hasConnectedAccounts) R.string.accounts_connect_more_body
+        else R.string.presentation_batch_b_accounts_no_linked_body
+    )
     val connectTemplate = stringResource(R.string.presentation_batch_b_accounts_connect_service)
-    val serviceSoonTemplate = stringResource(R.string.presentation_batch_b_accounts_service_paren_coming_soon)
     Card(
         shape = AbsoluteSmoothCornerShape(28.dp, 60),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -557,7 +570,6 @@ private fun EmptyAccountsCard(
             )
 
             disconnectedServices.forEach { service ->
-                val isComingSoon = service == ExternalServiceAccount.GOOGLE_DRIVE
                 val painter = when (service) {
                     ExternalServiceAccount.NETEASE -> painterResource(R.drawable.netease_cloud_music_logo_icon_206716__1_)
                     ExternalServiceAccount.QQ_MUSIC -> painterResource(R.drawable.qq_music)
@@ -565,8 +577,7 @@ private fun EmptyAccountsCard(
                     else -> null
                 }
                 FilledTonalButton(
-                    onClick = { if (!isComingSoon) onConnect(service) },
-                    enabled = !isComingSoon,
+                    onClick = { onConnect(service) },
                     shape = AbsoluteSmoothCornerShape(18.dp, 60),
                     colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
                         disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -588,11 +599,7 @@ private fun EmptyAccountsCard(
                     }
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = if (isComingSoon) {
-                            serviceSoonTemplate.format(serviceDisplayName(service))
-                        } else {
-                            connectTemplate.format(serviceDisplayName(service))
-                        }
+                        text = connectTemplate.format(serviceDisplayName(service))
                     )
                 }
             }
@@ -767,9 +774,8 @@ private fun openService(
                 intent = Intent(context, TelegramLoginActivity::class.java)
             )
         }
-        ExternalServiceAccount.GOOGLE_DRIVE -> {
-            Toast.makeText(context, context.getString(R.string.accounts_google_drive_soon), Toast.LENGTH_SHORT).show()
-        }
+        // Google Drive has no sign-in screen; an account left from an older build can only be logged out.
+        ExternalServiceAccount.GOOGLE_DRIVE -> Unit
         ExternalServiceAccount.NETEASE -> {
             if (preferNeteaseDashboard) {
                 onOpenNeteaseDashboard()

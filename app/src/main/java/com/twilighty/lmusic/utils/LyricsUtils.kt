@@ -43,6 +43,8 @@ import com.twilighty.lmusic.data.model.Lyrics
 import com.twilighty.lmusic.data.model.SyncedLine
 import com.twilighty.lmusic.data.model.SyncedWord
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.lang.Character
 import java.util.Locale
 import java.util.regex.Pattern
@@ -845,19 +847,12 @@ fun BubblesLine(
     nextTime: Int,
     modifier: Modifier = Modifier,
 ) {
-    val position by positionFlow.collectAsStateWithLifecycle(initialValue = 0L)
-    val isCurrent = position in time until nextTime
-    val transition = rememberInfiniteTransition(label = "bubbles_transition")
-
-    // Animación ralentizada para apreciar mejor el efecto.
-    val animatedValue by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ), label = "bubble_animation_progress"
-    )
+    // Only "is this gap playing" is observed, so position ticks do not recompose the gap, and the
+    // infinite animation below exists only while the gap is the one being played.
+    val isCurrentFlow = remember(positionFlow, time, nextTime) {
+        positionFlow.map { it in time until nextTime }.distinctUntilChanged()
+    }
+    val isCurrent by isCurrentFlow.collectAsStateWithLifecycle(initialValue = 0L in time until nextTime)
 
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrent) {
@@ -865,6 +860,18 @@ fun BubblesLine(
     }
 
     if (show) {
+        val transition = rememberInfiniteTransition(label = "bubbles_transition")
+
+        // Animación ralentizada para apreciar mejor el efecto.
+        val animatedValue by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ), label = "bubble_animation_progress"
+        )
+
         val density = LocalDensity.current
         // Círculos más pequeños para acentuar la animación de escala.
         val bubbleRadius = remember(density) { with(density) { 4.dp.toPx() } }

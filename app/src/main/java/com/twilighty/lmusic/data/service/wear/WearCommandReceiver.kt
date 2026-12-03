@@ -296,7 +296,7 @@ class WearCommandReceiver : WearableListenerService() {
     private suspend fun getBrowseItems(browseType: String, contextId: String?): List<WearLibraryItem> {
         return when (browseType) {
             WearBrowseRequest.ROOT -> listOf(
-                WearLibraryItem("favorites", "Favorites", "", WearLibraryItem.TYPE_CATEGORY),
+                WearLibraryItem("favorites", "Liked songs", "", WearLibraryItem.TYPE_CATEGORY),
                 WearLibraryItem("playlists", "Playlists", "", WearLibraryItem.TYPE_CATEGORY),
                 WearLibraryItem("albums", "Albums", "", WearLibraryItem.TYPE_CATEGORY),
                 WearLibraryItem("artists", "Artists", "", WearLibraryItem.TYPE_CATEGORY),
