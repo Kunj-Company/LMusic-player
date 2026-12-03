@@ -1546,6 +1546,7 @@ class MusicService : MediaLibraryService() {
         }
 
         consecutivePlaybackFailures++
+        com.twilighty.lmusic.data.crash.ErrorReporter.report(error, "Playback", mapOf("scheme" to (scheme ?: "none"), "code" to error.errorCodeName))
         val reasonSuffix = sourceReason?.let { " ($it)" }.orEmpty()
         if (consecutivePlaybackFailures >= MAX_CONSECUTIVE_PLAYBACK_FAILURES || !player.hasNextMediaItem()) {
             consecutivePlaybackFailures = 0

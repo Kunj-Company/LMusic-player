@@ -50,6 +50,9 @@ object RecentLogBuffer : Timber.Tree() {
         }
     }
 
+    /** The buffered lines as one string (not redacted: pass it through [Redactor] before sharing). */
+    fun snapshot(): String = runCatching { StringBuilder(16 * 1024).also { dumpTo(it) }.toString() }.getOrDefault("")
+
     private fun priorityChar(priority: Int): Char = when (priority) {
         Log.INFO -> 'I'
         Log.WARN -> 'W'
