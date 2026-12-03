@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateColorAsState
 import com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics
@@ -20,6 +21,15 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -69,6 +79,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -124,6 +135,8 @@ import com.twilighty.lmusic.data.preferences.AlbumArtQuality
 import com.twilighty.lmusic.data.preferences.CarouselStyle
 import com.twilighty.lmusic.data.preferences.FullPlayerLoadingTweaks
 import com.twilighty.lmusic.presentation.components.AlbumCarouselSection
+import com.twilighty.lmusic.presentation.components.SafeOriginalAlbumArtSize
+import coil.size.Size as CoilSize
 import com.twilighty.lmusic.presentation.components.AutoScrollingTextOnDemand
 import com.twilighty.lmusic.presentation.components.LocalMaterialTheme
 import com.twilighty.lmusic.presentation.components.LyricsSheet
@@ -443,6 +456,17 @@ fun FullPlayerContent(
             currentMediaItemIndex = currentMediaItemIndex
         )
     }
+    // Which way the last song change went in the queue (+1 next, -1 previous, 0 unknown): the
+    // zoom-and-blur cover drifts that way. Worked out once per song.
+    val lastQueueIndexForText = remember { intArrayOf(currentQueueIndex ?: -1) }
+    val songChangeDirection = remember(song.id) {
+        songChangeDirection(
+            fromIndex = lastQueueIndexForText[0],
+            toIndex = currentQueueIndex ?: -1,
+            queueSize = currentPlaybackQueue.size
+        )
+    }
+    SideEffect { lastQueueIndexForText[0] = currentQueueIndex ?: -1 }
     val skipRequests = remember {
         MutableSharedFlow<SkipDirection>(
             extraBufferCapacity = 16
@@ -505,11 +529,14 @@ fun FullPlayerContent(
         }
     }
 
-    fun requestSkip(direction: SkipDirection) {
+    /** Returns true when a song change is expected (false: e.g. previous only restarts the song). */
+    fun requestSkip(direction: SkipDirection): Boolean {
         val predictedTargetIndex = predictSkipCarouselIndex(direction)
-        if (skipRequests.tryEmit(direction) && predictedTargetIndex != null) {
+        val sent = skipRequests.tryEmit(direction)
+        if (sent && predictedTargetIndex != null) {
             pendingCarouselIndex = predictedTargetIndex
         }
+        return sent && (predictedTargetIndex != null || latestIsRemotePlaybackActive)
     }
 
     val onNextWithOptimisticCarousel = {
@@ -545,7 +572,11 @@ fun FullPlayerContent(
             },
             isFavoriteProvider = isFavoriteProvider,
             onFavoriteToggle = onFavoriteToggle,
-            modifier = modifier
+            modifier = modifier,
+            songChangeDirection = songChangeDirection,
+            onSwipe = { direction ->
+                requestSkip(if (direction > 0) SkipDirection.NEXT else SkipDirection.PREVIOUS)
+            }
         )
     }
 
@@ -1083,7 +1114,9 @@ private fun FullPlayerAlbumCoverSection(
     onAlbumClick: (Song) -> Unit,
     isFavoriteProvider: () -> Boolean,
     onFavoriteToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    songChangeDirection: Int = 0,
+    onSwipe: (direction: Int) -> Boolean = { false }
 ) {
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayAlbumCarousel
     val shouldApplyPausedScale = !isPlayingProvider() && !playWhenReadyProvider()
@@ -1147,13 +1180,18 @@ private fun FullPlayerAlbumCoverSection(
         val heightCap = if (constraints.hasBoundedHeight) maxHeight - 16.dp else MAX_ART_SIZE
         val artSize = minOf(maxWidth * 0.82f, MAX_ART_SIZE, heightCap).coerceAtLeast(120.dp)
         val carouselHeight = when (carouselStyle) {
-            CarouselStyle.NO_PEEK -> artSize
+            CarouselStyle.ZOOM_BLUR, CarouselStyle.NO_PEEK -> artSize
             CarouselStyle.ONE_PEEK -> minOf(maxWidth * 0.8f, artSize)
             CarouselStyle.TWO_PEEK -> minOf(maxWidth * 0.6f, artSize)
             else -> minOf(maxWidth * 0.8f, artSize)
         }
         // A no-peek carousel shows one square page, so it is as wide as it is tall and centred.
-        val carouselWidthModifier = if (carouselStyle == CarouselStyle.NO_PEEK || currentPlaybackQueue.size <= 1) {
+        // Zoom and blur shows one cover too.
+        val carouselWidthModifier = if (
+            carouselStyle == CarouselStyle.NO_PEEK ||
+            carouselStyle == CarouselStyle.ZOOM_BLUR ||
+            currentPlaybackQueue.size <= 1
+        ) {
             Modifier.width(carouselHeight)
         } else {
             Modifier.fillMaxWidth()
@@ -1201,6 +1239,44 @@ private fun FullPlayerAlbumCoverSection(
             }
         ) {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (carouselStyle == CarouselStyle.ZOOM_BLUR) {
+                val artTargetSize = remember(albumArtQuality) {
+                    if (albumArtQuality.maxSize == 0) SafeOriginalAlbumArtSize
+                    else CoilSize(albumArtQuality.maxSize, albumArtQuality.maxSize)
+                }
+                val neighbourCoverUris = remember(currentPlaybackQueue, currentMediaItemIndex) {
+                    val size = currentPlaybackQueue.size
+                    if (size <= 1 || currentMediaItemIndex !in 0 until size) {
+                        emptyList()
+                    } else {
+                        listOf(
+                            currentPlaybackQueue[(currentMediaItemIndex + 1) % size].albumArtUriString,
+                            currentPlaybackQueue[(currentMediaItemIndex - 1 + size) % size].albumArtUriString
+                        )
+                    }
+                }
+                ZoomBlurArtwork(
+                    song = song,
+                    songChangeDirection = songChangeDirection,
+                    targetSize = artTargetSize,
+                    swipeEnabled = currentPlaybackQueue.size > 1,
+                    onSwipe = onSwipe,
+                    onAlbumClick = onAlbumClick,
+                    onAlbumDoubleTap = if (doubleTapToLike) onCoverDoubleTap else null,
+                    visibleProvider = {
+                        currentSheetStateProvider() == PlayerSheetState.EXPANDED &&
+                            expansionFractionProvider() >= 0.5f
+                    },
+                    prefetchActiveProvider = { expansionFractionProvider() > 0.08f },
+                    prefetchUris = neighbourCoverUris,
+                    modifier = Modifier
+                        .then(carouselWidthModifier)
+                        .height(carouselHeight)
+                        .graphicsLayer {
+                            livingArtwork.apply(this, albumArtScale)
+                        }
+                )
+            } else {
             AlbumCarouselSection(
                 currentSong = song,
                 queue = currentPlaybackQueue,
@@ -1231,6 +1307,7 @@ private fun FullPlayerAlbumCoverSection(
                 // neighbours only once the player is really opening.
                 prefetchNeighborsProvider = { expansionFractionProvider() > 0.08f }
             )
+            }
             HeartPopOverlay(
                 state = heartPop,
                 modifier = Modifier.align(Alignment.Center)
@@ -2394,14 +2471,24 @@ private fun PlayerSongInfo(
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
     ) {
-        // We pass 1f to AutoScrollingTextOnDemand because the alpha/translation is now handled by the parent Column graphicsLayer
-        // and we want it "fully rendered" but hidden/moved by the layer.
-        // Actually, AutoScrollingTextOnDemand uses expansionFraction to start scrolling only when fully expanded?
-        // Let's check AutoScrollingTextOnDemand. Assuming it uses it for scrolling trigger.
-        // If we want to avoid recomposition, we might need to pass the provider or just 1f if scrolling logic handles itself.
-        // For now, let's pass the current value from provider for logic correctness, but ideally this component should be optimized too.
+        // On a song change the title and artist zoom and blur with the cover (only for that
+        // change; nothing runs while a song plays).
+        val context = LocalContext.current
+        AnimatedContent(
+            targetState = PlayerSongText(title, artist),
+            transitionSpec = {
+                playerSongTextTransition(reduceMotion = isSystemAnimationOff(context))
+            },
+            label = "PlayerSongText"
+        ) { text ->
+        // Blurred while it leaves or arrives; no render effect once it has settled.
+        val textBlurDp = transition.animateFloat(
+            transitionSpec = { tween(ZoomBlurSpec.OUT_MS) },
+            label = "PlayerSongTextBlur"
+        ) { state -> if (state == EnterExitState.Visible) 0f else ZoomBlurSpec.TEXT_MAX_BLUR_DP }
+        Column(Modifier.fillMaxWidth().graphicsLayer { applyBlur(textBlurDp.value) }) {
         AutoScrollingTextOnDemand(
-            title,
+            text.title,
             titleStyle,
             gradientEdgeColor,
             expansionFractionProvider,
@@ -2409,10 +2496,8 @@ private fun PlayerSongInfo(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-
-
         AutoScrollingTextOnDemand(
-            text = artist,
+            text = text.artist,
             style = artistStyle,
             gradientEdgeColor = gradientEdgeColor,
             expansionFractionProvider = expansionFractionProvider,
@@ -2446,7 +2531,31 @@ private fun PlayerSongInfo(
                 }
             )
         )
+        }
+        }
     }
+}
+
+/** What the title/artist transition animates between. */
+private data class PlayerSongText(val title: String, val artist: String)
+
+/**
+ * Title and artist change with the cover: the old text shrinks a little and fades, the new one
+ * grows in (the blur is added in the content, see PlayerSongInfo). Only on a song change.
+ */
+private fun AnimatedContentTransitionScope<PlayerSongText>.playerSongTextTransition(
+    reduceMotion: Boolean
+): ContentTransform {
+    if (reduceMotion) return EnterTransition.None togetherWith ExitTransition.None
+    val enter = fadeIn(tween(ZoomBlurSpec.IN_MS, delayMillis = ZoomBlurSpec.IN_DELAY_MS)) +
+        scaleIn(
+            tween(ZoomBlurSpec.IN_MS, delayMillis = ZoomBlurSpec.IN_DELAY_MS, easing = LinearOutSlowInEasing),
+            initialScale = ZoomBlurSpec.TEXT_IN_SCALE
+        )
+    val exit = fadeOut(tween(ZoomBlurSpec.OUT_MS)) +
+        scaleOut(tween(ZoomBlurSpec.OUT_MS, easing = FastOutSlowInEasing), targetScale = ZoomBlurSpec.TEXT_OUT_SCALE)
+    // The block keeps its size; the texts never clip each other while they pass.
+    return enter togetherWith exit using SizeTransform(clip = false)
 }
 
 @Composable

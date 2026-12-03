@@ -63,7 +63,7 @@ data class SettingsUiState(
     val navBarStyle: String = NavBarStyle.DEFAULT,
     val navBarCompactMode: Boolean = false,
     val navBarLiquidGlassEffects: Boolean = false,
-    val carouselStyle: String = CarouselStyle.NO_PEEK,
+    val carouselStyle: String = CarouselStyle.DEFAULT,
     val libraryNavigationMode: String = LibraryNavigationMode.TAB_ROW,
     val launchTab: String = LaunchTab.HOME,
     val keepPlayingInBackground: Boolean = true,

@@ -83,7 +83,8 @@ val appearancePlayerSearchEntries: List<SettingsSearchEntry> = listOf(
         rowId = ROW_CAROUSEL, pageId = PAGE_ID, title = "Artwork carousel",
         keywords = listOf(
             "carousel style", "no peek", "one peek", "one cover", "peek at next cover",
-            "album carousel", "cover", "swipe covers",
+            "album carousel", "cover", "swipe covers", "zoom", "blur", "zoom and blur",
+            "song change animation", "transition", "iphone", "next song animation",
         ),
         section = "Artwork",
     ),
@@ -151,6 +152,7 @@ fun AppearancePlayerSettingsPage(ctx: SettingsPageContext) {
         // The old row offered these two. "Two covers" is listed only while it is the stored
         // value, so the row never shows a raw key.
         val offeredCarouselOptions = mapOf(
+            CarouselStyle.ZOOM_BLUR to stringResource(R.string.settings2_player_carousel_zoom_blur),
             CarouselStyle.NO_PEEK to stringResource(R.string.settings2_player_carousel_one_cover),
             CarouselStyle.ONE_PEEK to stringResource(R.string.settings2_player_carousel_peek_next),
         )
