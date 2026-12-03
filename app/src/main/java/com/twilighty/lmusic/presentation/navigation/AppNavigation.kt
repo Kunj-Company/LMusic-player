@@ -835,6 +835,20 @@ fun AppNavigation(
                     )
                 }
             }
+            composable(
+                Screen.ReportProblem.route,
+                enterTransition = { enterTransition() },
+                exitTransition = { exitTransition() },
+                popEnterTransition = { popEnterTransition() },
+                popExitTransition = { popExitTransition() },
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    com.twilighty.lmusic.presentation.report.ReportProblemScreen(
+                        onBack = { navController.popBackStack() },
+                        bottomInset = paddingValues.calculateBottomPadding()
+                    )
+                }
+            }
         }
     }
 }

@@ -111,7 +111,8 @@ object AppModule {
     @Provides
     @AppScope
     fun provideAppCoroutineScope(): CoroutineScope {
-        return CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Uncaught exceptions here are recorded as non-fatal problems for bug reports.
+        return CoroutineScope(SupervisorJob() + Dispatchers.IO + com.twilighty.lmusic.data.crash.ErrorReporter.coroutineExceptionHandler)
     }
 
     @Singleton

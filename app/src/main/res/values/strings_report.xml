@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Report a problem (presentation/report) -->
+    <string name="report_title">Report a problem</string>
+    <string name="report_kicker">Help</string>
+    <string name="report_back">Back</string>
+    <string name="report_intro_bold">Nothing is sent automatically.</string>
+    <string name="report_intro">Your report opens as a new issue on LMusic\'s GitHub page, where you can read and edit it before posting. You need a free GitHub account to post it.</string>
+    <string name="report_what_label">What happened</string>
+    <string name="report_what_placeholder">The song stopped after a minute when streaming</string>
+    <string name="report_steps_label">Steps to reproduce</string>
+    <string name="report_steps_placeholder">1. Open … 2. Tap … 3. …</string>
+    <string name="report_source_label">Song source</string>
+    <string name="report_platform_label">Where</string>
+    <string name="report_source_local">Local file</string>
+    <string name="report_source_youtube">YouTube Music</string>
+    <string name="report_source_jiosaavn">JioSaavn</string>
+    <string name="report_source_none">Not playback</string>
+    <string name="report_platform_phone">Phone</string>
+    <string name="report_platform_watch">Watch</string>
+    <string name="report_platform_handoff">Handoff</string>
+    <string name="report_include_diagnostics">Include diagnostics</string>
+    <string name="report_include_diagnostics_desc">App version, device model, Android version, a few settings and the recent app log. No account names, file names or library contents.</string>
+    <string name="report_include_crash">Attach the last crash</string>
+    <string name="report_include_problems">Attach detected problems</string>
+    <plurals name="report_problems_detected">
+        <item quantity="one">%d problem detected recently</item>
+        <item quantity="other">%d problems detected recently</item>
+    </plurals>
+    <string name="report_no_problems">No problems detected recently.</string>
+    <string name="report_clear_problems">Clear</string>
+    <string name="report_crash_found">Last crash: %1$s</string>
+    <string name="report_preview_show">Preview what will be sent</string>
+    <string name="report_preview_hide">Hide preview</string>
+    <string name="report_preview_note">Passwords, cookies, tokens, e-mail and IP addresses, link parameters and folder names are removed before anything leaves your device.</string>
+    <string name="report_preview_trimmed_bold">Long report.</string>
+    <string name="report_preview_trimmed">This report is too long for a GitHub link. The full report is copied to your clipboard when you open GitHub: paste it into the issue.</string>
+    <string name="report_preview_loading">Collecting details…</string>
+    <string name="report_open_github">Open GitHub issue</string>
+    <string name="report_copy">Copy report</string>
+    <string name="report_share">Share</string>
+    <string name="report_need_description">Describe what happened first</string>
+    <string name="report_copied">Report copied</string>
+    <string name="report_copied_trimmed">Full report copied to clipboard — paste it into the issue</string>
+    <string name="report_no_browser">No browser found</string>
+    <string name="report_share_subject">LMusic bug report</string>
+    <string name="report_share_chooser">Share report</string>
+    <string name="report_settings_row">Report a problem</string>
+    <string name="report_settings_row_desc">Open a prefilled bug report on GitHub</string>
+</resources>

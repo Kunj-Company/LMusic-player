@@ -135,6 +135,12 @@ class LMusicApplication : Application(), ImageLoaderFactory, Configuration.Provi
         }
         // Last ~200 INFO+ log lines, attached to crash reports.
         runCatching { Timber.plant(com.twilighty.lmusic.data.crash.RecentLogBuffer) }
+        // Non-fatal problems (Timber.e/wtf with a throwable, ErrorReporter.report, uncaught app-scope
+        // coroutine exceptions) for "Report a problem". Stored locally only; see data/crash/ErrorReporter.kt.
+        if (!isBenchmarkBuild) {
+            runCatching { com.twilighty.lmusic.data.crash.ErrorReporter.init(this) }
+            runCatching { Timber.plant(com.twilighty.lmusic.data.crash.ErrorReportingTree) }
+        }
         if (safeMode) runCatching { applySafeMode() }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
