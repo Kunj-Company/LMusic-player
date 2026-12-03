@@ -871,7 +871,9 @@ private fun PlayerInternalNavigationItemsRow(
 /**
  * The bottom bar's tab row. With [liquidGlass] (Settings › Appearance › Liquid glass effects, see
  * LiquidGlassNavBarEffects.kt) and a [hazeState] it also draws the refractive backdrop behind the
- * tabs; [topCornerRadius] / [bottomCornerRadius] are the bar's corners, which shape that lens.
+ * tabs; [topCornerRadiusProvider] / [bottomCornerRadiusProvider] are the bar's corners, which shape
+ * that lens. They are read in the lens layer's block, so a corner that animates (the player sheet
+ * opening) does not recompose the tab row.
  * Without them it is the plain row and the caller's glass modifier paints the bar.
  */
 @Composable
@@ -886,8 +888,8 @@ internal fun PlayerInternalNavigationBar(
     onSearchIconDoubleTap: () -> Unit = {},
     liquidGlass: LiquidGlassNavBarState? = null,
     hazeState: HazeState? = null,
-    topCornerRadius: Dp = 0.dp,
-    bottomCornerRadius: Dp = 0.dp
+    topCornerRadiusProvider: () -> Dp = { 0.dp },
+    bottomCornerRadiusProvider: () -> Dp = { 0.dp }
 ) {
     if (liquidGlass != null && hazeState != null) {
         Box(modifier = modifier) {
@@ -896,8 +898,8 @@ internal fun PlayerInternalNavigationBar(
                 hazeState = hazeState,
                 colors = rememberLiquidGlassNavBarColors(),
                 fullWidth = navBarStyle == NavBarStyle.FULL_WIDTH,
-                topCornerRadius = topCornerRadius,
-                bottomCornerRadius = bottomCornerRadius,
+                topCornerRadiusProvider = topCornerRadiusProvider,
+                bottomCornerRadiusProvider = bottomCornerRadiusProvider,
                 modifier = Modifier.matchParentSize()
             )
             PlayerInternalNavigationItemsRow(

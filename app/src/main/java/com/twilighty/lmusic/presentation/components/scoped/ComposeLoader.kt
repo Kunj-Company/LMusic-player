@@ -11,7 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 
 // ------------------------------------------------------------
@@ -83,6 +85,66 @@ fun rememberSmoothProgress(
             delay(delayMillis.coerceAtLeast(1L))
             sampleNow()
         }
+    }
+
+    val fractionState = remember {
+        derivedStateOf { sampledFraction }
+    }
+
+    val displayedPositionState = remember(totalDuration) {
+        derivedStateOf {
+            sampledPosition.coerceIn(0L, totalDuration.coerceAtLeast(0L))
+        }
+    }
+
+    return fractionState to displayedPositionState
+}
+
+/**
+ * [rememberSmoothProgress] for callers whose "is it visible" and sampling rate change while the
+ * player sheet moves. Both are read inside the sampling effect, so a change restarts the sampling
+ * without recomposing the caller.
+ */
+@Composable
+fun rememberSmoothProgress(
+    isPlayingProvider: () -> Boolean,
+    currentPositionProvider: () -> Long,
+    totalDuration: Long,
+    sampleWhilePlayingMsProvider: () -> Long,
+    sampleWhilePausedMs: Long = 800L,
+    isVisibleProvider: () -> Boolean
+): Pair<androidx.compose.runtime.State<Float>, androidx.compose.runtime.State<Long>> {
+    var sampledPosition by remember { mutableLongStateOf(0L) }
+    var sampledFraction by remember { mutableFloatStateOf(0f) }
+
+    val latestPositionProvider by rememberUpdatedState(newValue = currentPositionProvider)
+    val latestIsPlayingProvider by rememberUpdatedState(newValue = isPlayingProvider)
+    val latestSampleWhilePlayingMsProvider by rememberUpdatedState(newValue = sampleWhilePlayingMsProvider)
+    val latestIsVisibleProvider by rememberUpdatedState(newValue = isVisibleProvider)
+
+    val safeUpperBound = totalDuration.coerceAtLeast(0L)
+    val safeDuration = totalDuration.coerceAtLeast(1L)
+
+    LaunchedEffect(totalDuration, sampleWhilePausedMs) {
+        fun sampleNow() {
+            val rawPosition = latestPositionProvider()
+            val clampedPosition = rawPosition.coerceIn(0L, safeUpperBound)
+            sampledPosition = clampedPosition
+            sampledFraction = (clampedPosition / safeDuration.toFloat()).coerceIn(0f, 1f)
+        }
+
+        snapshotFlow { latestIsVisibleProvider() to latestSampleWhilePlayingMsProvider() }
+            .collectLatest { (isVisible, sampleWhilePlayingMs) ->
+                sampleNow()
+                if (!isVisible) return@collectLatest
+
+                while (isActive) {
+                    val isPlaying = latestIsPlayingProvider()
+                    val delayMillis = if (isPlaying) sampleWhilePlayingMs else sampleWhilePausedMs
+                    delay(delayMillis.coerceAtLeast(1L))
+                    sampleNow()
+                }
+            }
     }
 
     val fractionState = remember {

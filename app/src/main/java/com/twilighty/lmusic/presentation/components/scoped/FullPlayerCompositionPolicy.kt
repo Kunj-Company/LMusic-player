@@ -24,6 +24,10 @@ internal data class FullPlayerCompositionPolicy(
  * read inside [derivedStateOf] / [snapshotFlow] — never as a `remember` key or
  * `LaunchedEffect` key. This prevents per-frame recomposition of the caller during
  * sheet drag gestures.
+ *
+ * Once composed, the tree is kept for as long as a song is loaded. It used to be thrown away and
+ * rebuilt 650 ms later on every song change while collapsed, which left a window after each change
+ * in which opening the player had to compose everything during the animation.
  */
 @Composable
 internal fun rememberFullPlayerCompositionPolicy(
@@ -32,13 +36,15 @@ internal fun rememberFullPlayerCompositionPolicy(
     expansionFraction: Animatable<Float, AnimationVector1D>,
     collapsedWarmDelayMs: Long = 650L
 ): FullPlayerCompositionPolicy {
-    var keepFullPlayerComposed by remember(currentSongId) { mutableStateOf(false) }
+    val hasSong = currentSongId != null
+    var keepFullPlayerComposed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentSongId, currentSheetState) {
-        if (currentSongId == null) {
+    LaunchedEffect(hasSong, currentSheetState) {
+        if (!hasSong) {
             keepFullPlayerComposed = false
             return@LaunchedEffect
         }
+        if (keepFullPlayerComposed) return@LaunchedEffect
 
         if (currentSheetState == PlayerSheetState.EXPANDED) {
             keepFullPlayerComposed = true
@@ -52,8 +58,8 @@ internal fun rememberFullPlayerCompositionPolicy(
 
     // Monitor expansion fraction via snapshotFlow instead of using it as a
     // LaunchedEffect key. The old approach relaunched the effect on every frame.
-    LaunchedEffect(currentSongId) {
-        if (currentSongId == null) return@LaunchedEffect
+    LaunchedEffect(hasSong) {
+        if (!hasSong) return@LaunchedEffect
         snapshotFlow { expansionFraction.value }
             .collect { fraction ->
                 if (fraction > 0.12f && !keepFullPlayerComposed) {
@@ -64,13 +70,14 @@ internal fun rememberFullPlayerCompositionPolicy(
 
     // Read expansion fraction inside derivedStateOf so that changes only trigger
     // recomposition of direct consumers when the Boolean result flips.
-    val shouldRenderFullPlayer by remember(currentSongId, currentSheetState) {
+    val shouldRenderFullPlayer by remember(hasSong, currentSheetState) {
         derivedStateOf {
-            currentSongId != null && (
-                currentSheetState == PlayerSheetState.EXPANDED ||
-                    expansionFraction.value > 0.015f ||
-                    keepFullPlayerComposed
-                )
+            shouldRenderFullPlayer(
+                hasSong = hasSong,
+                isSheetExpanded = currentSheetState == PlayerSheetState.EXPANDED,
+                expansionFraction = expansionFraction.value,
+                keepComposed = keepFullPlayerComposed
+            )
         }
     }
 
@@ -78,3 +85,10 @@ internal fun rememberFullPlayerCompositionPolicy(
         shouldRenderFullPlayer = shouldRenderFullPlayer
     )
 }
+
+internal fun shouldRenderFullPlayer(
+    hasSong: Boolean,
+    isSheetExpanded: Boolean,
+    expansionFraction: Float,
+    keepComposed: Boolean
+): Boolean = hasSong && (isSheetExpanded || expansionFraction > 0.015f || keepComposed)

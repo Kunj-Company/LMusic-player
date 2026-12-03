@@ -5,56 +5,56 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.twilighty.lmusic.presentation.viewmodel.PlayerSheetState
 
-internal data class SheetBackAndDragState(
-    val isDragging: Boolean,
-    val isDraggingPlayerArea: Boolean,
+/**
+ * Drag flags of the player sheet and whether back may collapse it.
+ *
+ * Everything is handed out as a provider. The flags flip on the first and the last frame of every
+ * sheet drag; as plain values they recomposed the whole sheet host on exactly those frames.
+ */
+internal class SheetBackAndDragState(
+    val isDraggingProvider: () -> Boolean,
     /** Reads the flag where it is used, so the full player does not recompose when a drag starts or ends. */
     val isDraggingPlayerAreaProvider: () -> Boolean,
-    val predictiveBackEnabled: Boolean,
+    val predictiveBackEnabledProvider: () -> Boolean,
     val onDraggingChange: (Boolean) -> Unit,
     val onDraggingPlayerAreaChange: (Boolean) -> Unit
 )
+
+/** Back collapses the sheet only when it is open and no finger is dragging it. */
+internal fun isPlayerSheetBackEnabled(
+    showPlayerContentArea: Boolean,
+    isSheetExpanded: Boolean,
+    isDragging: Boolean
+): Boolean = showPlayerContentArea && isSheetExpanded && !isDragging
 
 @Composable
 internal fun rememberSheetBackAndDragState(
     showPlayerContentArea: Boolean,
     currentSheetContentState: PlayerSheetState
 ): SheetBackAndDragState {
-    var isDragging by remember { mutableStateOf(false) }
-    var isDraggingPlayerArea by remember { mutableStateOf(false) }
-    val predictiveBackEnabled by remember(
-        showPlayerContentArea,
-        currentSheetContentState,
-        isDragging
-    ) {
-        derivedStateOf {
-            showPlayerContentArea &&
-                currentSheetContentState == PlayerSheetState.EXPANDED &&
-                !isDragging
-        }
-    }
+    val latestShowPlayerContentArea = rememberUpdatedState(showPlayerContentArea)
+    val latestSheetContentState = rememberUpdatedState(currentSheetContentState)
 
-    val isDraggingPlayerAreaProvider = remember { { isDraggingPlayerArea } }
-    val onDraggingChange = remember {
-        { dragging: Boolean ->
-            isDragging = dragging
+    return remember {
+        var isDragging by mutableStateOf(false)
+        var isDraggingPlayerArea by mutableStateOf(false)
+        val predictiveBackEnabled = derivedStateOf {
+            isPlayerSheetBackEnabled(
+                showPlayerContentArea = latestShowPlayerContentArea.value,
+                isSheetExpanded = latestSheetContentState.value == PlayerSheetState.EXPANDED,
+                isDragging = isDragging
+            )
         }
+        SheetBackAndDragState(
+            isDraggingProvider = { isDragging },
+            isDraggingPlayerAreaProvider = { isDraggingPlayerArea },
+            predictiveBackEnabledProvider = { predictiveBackEnabled.value },
+            onDraggingChange = { dragging -> isDragging = dragging },
+            onDraggingPlayerAreaChange = { dragging -> isDraggingPlayerArea = dragging }
+        )
     }
-    val onDraggingPlayerAreaChange = remember {
-        { dragging: Boolean ->
-            isDraggingPlayerArea = dragging
-        }
-    }
-
-    return SheetBackAndDragState(
-        isDragging = isDragging,
-        isDraggingPlayerArea = isDraggingPlayerArea,
-        isDraggingPlayerAreaProvider = isDraggingPlayerAreaProvider,
-        predictiveBackEnabled = predictiveBackEnabled,
-        onDraggingChange = onDraggingChange,
-        onDraggingPlayerAreaChange = onDraggingPlayerAreaChange
-    )
 }

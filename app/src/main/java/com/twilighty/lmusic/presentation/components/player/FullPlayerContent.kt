@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -89,6 +91,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -138,6 +141,7 @@ import com.twilighty.lmusic.utils.ValidatedLyricsImport
 import com.twilighty.lmusic.utils.formatDuration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -199,12 +203,23 @@ fun FullPlayerContent(
     isShuffleEnabled: Boolean,
     shuffleTransitionInProgress: Boolean,
     repeatMode: Int,
-    allowRealtimeUpdates: Boolean = true,
+    /**
+     * Read where it is needed (progress sampling, wavy slider), so crossing the "fully open"
+     * threshold at the end of the expand animation does not recompose the whole full player.
+     */
+    allowRealtimeUpdatesProvider: () -> Boolean = { true },
     expansionFractionProvider: () -> Float,
-    currentSheetState: PlayerSheetState,
+    /**
+     * The sheet state, read where it is needed. Passed as a value it recomposed this composable and
+     * all four sections on the frame the sheet state flipped: the first frame of a tap-to-open, and
+     * the frame right after the finger lifts on a drag.
+     */
+    currentSheetStateProvider: () -> PlayerSheetState,
     carouselStyle: String,
     loadingTweaks: FullPlayerLoadingTweaks,
     isSheetDragGestureActiveProvider: () -> Boolean = { false },
+    /** Told when a full-screen overlay of the player (the lyrics sheet) opens or closes. */
+    onOverlayOpenChanged: (Boolean) -> Unit = {},
     playerViewModel: PlayerViewModel, // For stable state like totalDuration and lyrics
     // State Providers
     currentPositionProvider: () -> Long,
@@ -245,6 +260,11 @@ fun FullPlayerContent(
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
+    val latestOnOverlayOpenChanged by rememberUpdatedState(onOverlayOpenChanged)
+    LaunchedEffect(showLyricsSheet) { latestOnOverlayOpenChanged(showLyricsSheet) }
+    // Low-RAM devices keep the old behaviour: the sections are composed when they are first shown.
+    val precomposeContext = LocalContext.current
+    val precomposeSections = remember(precomposeContext) { !isLowRamDevice(precomposeContext) }
     
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
 
@@ -509,9 +529,10 @@ fun FullPlayerContent(
             currentMediaItemIndex = currentQueueIndex ?: currentMediaItemIndex,
             carouselStyle = carouselStyle,
             loadingTweaks = loadingTweaks,
+            precomposeContent = precomposeSections,
             isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
-            currentSheetState = currentSheetState,
+            currentSheetStateProvider = currentSheetStateProvider,
             isPlayingProvider = isPlayingProvider,
             playWhenReadyProvider = playWhenReadyProvider,
             placeholderColor = placeholderColor,
@@ -541,21 +562,23 @@ fun FullPlayerContent(
             onSeek = onSeek,
             expansionFractionProvider = expansionFractionProvider,
             isPlayingProvider = isPlayingProvider,
-            currentSheetState = currentSheetState,
+            currentSheetStateProvider = currentSheetStateProvider,
             progressActiveColor = progressActiveColor,
             playerOnBaseColor = playerOnBaseColor,
-            allowRealtimeUpdates = allowRealtimeUpdates,
+            allowRealtimeUpdatesProvider = allowRealtimeUpdatesProvider,
             isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
-            loadingTweaks = loadingTweaks
+            loadingTweaks = loadingTweaks,
+            precomposeContent = precomposeSections
         )
     }
 
     val controlsSection: @Composable () -> Unit = {
         FullPlayerControlsSection(
             loadingTweaks = loadingTweaks,
+            precomposeContent = precomposeSections,
             isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
-            currentSheetState = currentSheetState,
+            currentSheetStateProvider = currentSheetStateProvider,
             placeholderColor = placeholderColor,
             placeholderOnColor = placeholderOnColor,
             isPlayingProvider = isPlayingProvider,
@@ -586,9 +609,10 @@ fun FullPlayerContent(
             song = song,
             currentSongArtists = currentSongArtists,
             loadingTweaks = loadingTweaks,
+            precomposeContent = precomposeSections,
             isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
-            currentSheetState = currentSheetState,
+            currentSheetStateProvider = currentSheetStateProvider,
             placeholderColor = placeholderColor,
             placeholderOnColor = placeholderOnColor,
             isLandscape = false,
@@ -608,9 +632,10 @@ fun FullPlayerContent(
             song = song,
             currentSongArtists = currentSongArtists,
             loadingTweaks = loadingTweaks,
+            precomposeContent = precomposeSections,
             isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             expansionFractionProvider = expansionFractionProvider,
-            currentSheetState = currentSheetState,
+            currentSheetStateProvider = currentSheetStateProvider,
             placeholderColor = placeholderColor,
             placeholderOnColor = placeholderOnColor,
             isLandscape = true,
@@ -627,14 +652,14 @@ fun FullPlayerContent(
 
     Scaffold(
         containerColor = Color.Transparent,
-        modifier = Modifier.pointerInput(currentSheetState, queueGestureBottomExclusionPx) {
+        modifier = Modifier.pointerInput(currentSheetStateProvider, queueGestureBottomExclusionPx) {
             val queueDragActivationThresholdPx = 4.dp.toPx()
             val quickFlickVelocityThreshold = -520f
 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 // Check condition AFTER the down event occurs
-                val isFullyExpanded = currentSheetState == PlayerSheetState.EXPANDED && expansionFractionProvider() >= 0.99f
+                val isFullyExpanded = currentSheetStateProvider() == PlayerSheetState.EXPANDED && expansionFractionProvider() >= 0.99f
 
                 if (!isFullyExpanded) {
                     return@awaitEachGesture
@@ -1044,9 +1069,10 @@ private fun FullPlayerAlbumCoverSection(
     currentMediaItemIndex: Int,
     carouselStyle: String,
     loadingTweaks: FullPlayerLoadingTweaks,
+    precomposeContent: Boolean,
     isSheetDragGestureActiveProvider: () -> Boolean,
     expansionFractionProvider: () -> Float,
-    currentSheetState: PlayerSheetState,
+    currentSheetStateProvider: () -> PlayerSheetState,
     isPlayingProvider: () -> Boolean,
     playWhenReadyProvider: () -> Boolean,
     placeholderColor: Color,
@@ -1069,10 +1095,22 @@ private fun FullPlayerAlbumCoverSection(
     LaunchedEffect(song.id, livingArtworkEnabled) {
         if (livingArtworkEnabled) livingArtworkViewModel.loadTempo(song.id)
     }
-    val livingArtworkActive = livingArtworkEnabled &&
-        currentSheetState == PlayerSheetState.EXPANDED &&
-        !isSheetDragGestureActiveProvider() &&
-        (isPlayingProvider() || playWhenReadyProvider())
+    // Derived, so the sheet state flipping or a drag starting only recomposes this section when the
+    // answer changes (never while living artwork is off).
+    val livingArtworkActive by remember(
+        livingArtworkEnabled,
+        currentSheetStateProvider,
+        isSheetDragGestureActiveProvider,
+        isPlayingProvider,
+        playWhenReadyProvider
+    ) {
+        derivedStateOf {
+            livingArtworkEnabled &&
+                currentSheetStateProvider() == PlayerSheetState.EXPANDED &&
+                !isSheetDragGestureActiveProvider() &&
+                (isPlayingProvider() || playWhenReadyProvider())
+        }
+    }
     val livingArtwork = rememberLivingArtworkState(
         active = livingArtworkActive,
         tempoBpm = livingArtworkTempo
@@ -1129,7 +1167,9 @@ private fun FullPlayerAlbumCoverSection(
             isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
             sharedBoundsModifier = Modifier.fillMaxWidth().height(carouselHeight),
             expansionFractionProvider = expansionFractionProvider,
-            isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
+            isExpandedProvider = { currentSheetStateProvider() == PlayerSheetState.EXPANDED },
+            precomposeContent = precomposeContent,
+            precomposeOrder = SECTION_ORDER_ALBUM,
             normalStartThreshold = 0.08f,
             delayAppearThreshold = loadingTweaks.contentAppearThresholdPercent / 100f,
             delayCloseThreshold = 1f - (loadingTweaks.contentCloseThresholdPercent / 100f),
@@ -1183,9 +1223,12 @@ private fun FullPlayerAlbumCoverSection(
                 albumArtQuality = albumArtQuality,
                 // Blur-dissolve to the new cover only while the full player is really on screen.
                 dissolveVisibleProvider = {
-                    currentSheetState == PlayerSheetState.EXPANDED &&
+                    currentSheetStateProvider() == PlayerSheetState.EXPANDED &&
                         expansionFractionProvider() >= 0.5f
-                }
+                },
+                // The cover of the current song is decoded ahead of time with the section; its
+                // neighbours only once the player is really opening.
+                prefetchNeighborsProvider = { expansionFractionProvider() > 0.08f }
             )
             HeartPopOverlay(
                 state = heartPop,
@@ -1199,9 +1242,10 @@ private fun FullPlayerAlbumCoverSection(
 @Composable
 private fun FullPlayerControlsSection(
     loadingTweaks: FullPlayerLoadingTweaks,
+    precomposeContent: Boolean,
     isSheetDragGestureActiveProvider: () -> Boolean,
     expansionFractionProvider: () -> Float,
-    currentSheetState: PlayerSheetState,
+    currentSheetStateProvider: () -> PlayerSheetState,
     placeholderColor: Color,
     placeholderOnColor: Color,
     isPlayingProvider: () -> Boolean,
@@ -1229,7 +1273,9 @@ private fun FullPlayerControlsSection(
         isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         sharedBoundsModifier = Modifier.fillMaxWidth().height(CONTROLS_SECTION_HEIGHT),
         expansionFractionProvider = expansionFractionProvider,
-        isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
+        isExpandedProvider = { currentSheetStateProvider() == PlayerSheetState.EXPANDED },
+        precomposeContent = precomposeContent,
+        precomposeOrder = SECTION_ORDER_CONTROLS,
         normalStartThreshold = 0.42f,
         delayAppearThreshold = loadingTweaks.contentAppearThresholdPercent / 100f,
         delayCloseThreshold = 1f - (loadingTweaks.contentCloseThresholdPercent / 100f),
@@ -1293,12 +1339,13 @@ private fun FullPlayerProgressSection(
     onSeek: (Long) -> Unit,
     expansionFractionProvider: () -> Float,
     isPlayingProvider: () -> Boolean,
-    currentSheetState: PlayerSheetState,
+    currentSheetStateProvider: () -> PlayerSheetState,
     progressActiveColor: Color,
     playerOnBaseColor: Color,
-    allowRealtimeUpdates: Boolean,
+    allowRealtimeUpdatesProvider: () -> Boolean,
     isSheetDragGestureActiveProvider: () -> Boolean,
-    loadingTweaks: FullPlayerLoadingTweaks
+    loadingTweaks: FullPlayerLoadingTweaks,
+    precomposeContent: Boolean
 ) {
     val isMetadataForCurrentSong = playbackMetadataMediaId == song.id
     val audioMimeType = if (isMetadataForCurrentSong) {
@@ -1329,14 +1376,15 @@ private fun FullPlayerProgressSection(
         onSeek = onSeek,
         expansionFractionProvider = expansionFractionProvider,
         isPlayingProvider = isPlayingProvider,
-        currentSheetState = currentSheetState,
+        currentSheetStateProvider = currentSheetStateProvider,
         activeTrackColor = progressActiveColor,
         inactiveTrackColor = playerOnBaseColor.copy(alpha = 0.2f),
         thumbColor = progressActiveColor,
         timeTextColor = playerOnBaseColor,
-        allowRealtimeUpdates = allowRealtimeUpdates,
+        allowRealtimeUpdatesProvider = allowRealtimeUpdatesProvider,
         isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
-        loadingTweaks = loadingTweaks
+        loadingTweaks = loadingTweaks,
+        precomposeContent = precomposeContent
     )
 }
 
@@ -1391,9 +1439,10 @@ private fun FullPlayerSongMetadataSection(
     song: Song,
     currentSongArtists: List<Artist>,
     loadingTweaks: FullPlayerLoadingTweaks,
+    precomposeContent: Boolean,
     isSheetDragGestureActiveProvider: () -> Boolean,
     expansionFractionProvider: () -> Float,
-    currentSheetState: PlayerSheetState,
+    currentSheetStateProvider: () -> PlayerSheetState,
     placeholderColor: Color,
     placeholderOnColor: Color,
     isLandscape: Boolean,
@@ -1416,7 +1465,9 @@ private fun FullPlayerSongMetadataSection(
         isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         sharedBoundsModifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
         expansionFractionProvider = expansionFractionProvider,
-        isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
+        isExpandedProvider = { currentSheetStateProvider() == PlayerSheetState.EXPANDED },
+        precomposeContent = precomposeContent,
+        precomposeOrder = SECTION_ORDER_METADATA,
         normalStartThreshold = 0.20f,
         delayAppearThreshold = loadingTweaks.contentAppearThresholdPercent / 100f,
         delayCloseThreshold = 1f - (loadingTweaks.contentCloseThresholdPercent / 100f),
@@ -1736,26 +1787,32 @@ private fun PlayerProgressBarSection(
     onSeek: (Long) -> Unit,
     expansionFractionProvider: () -> Float,
     isPlayingProvider: () -> Boolean,
-    currentSheetState: PlayerSheetState,
+    currentSheetStateProvider: () -> PlayerSheetState,
     activeTrackColor: Color,
     inactiveTrackColor: Color,
     thumbColor: Color,
     timeTextColor: Color,
-    allowRealtimeUpdates: Boolean = true,
+    allowRealtimeUpdatesProvider: () -> Boolean = { true },
     isSheetDragGestureActiveProvider: () -> Boolean = { false },
     loadingTweaks: FullPlayerLoadingTweaks? = null,
+    precomposeContent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val progressSectionHorizontalInset = 0.dp
-    val isVisible by remember(expansionFractionProvider) {
+    // These three flip while the sheet moves (at 1 %, 98.5 % and 99.5 % expanded). They are kept as
+    // State and read by the leaves that need them (sampling effect, slider, time labels), so the
+    // flips no longer recompose this whole section in the middle of the animation.
+    val isVisibleState = remember(expansionFractionProvider) {
         derivedStateOf { expansionFractionProvider() > 0.01f }
     }
-    val isExpanded by remember(currentSheetState, expansionFractionProvider) {
+    val isExpandedState = remember(currentSheetStateProvider, expansionFractionProvider) {
         derivedStateOf {
-            currentSheetState == PlayerSheetState.EXPANDED && expansionFractionProvider() >= 0.995f
+            currentSheetStateProvider() == PlayerSheetState.EXPANDED && expansionFractionProvider() >= 0.995f
         }
     }
-    val shouldRunRealtimeUpdates = allowRealtimeUpdates && isVisible
+    val shouldRunRealtimeUpdatesState = remember(allowRealtimeUpdatesProvider, isVisibleState) {
+        derivedStateOf { allowRealtimeUpdatesProvider() && isVisibleState.value }
+    }
 
     val reportedDuration = totalDurationValue.coerceAtLeast(0L)
     val hintDuration = songDurationHintMs.coerceAtLeast(0L)
@@ -1795,9 +1852,9 @@ private fun PlayerProgressBarSection(
         isPlayingProvider = isPlayingProvider,
         currentPositionProvider = currentPositionProvider,
         totalDuration = displayDurationValue,
-        sampleWhilePlayingMs = if (isExpanded) 180L else 320L,
+        sampleWhilePlayingMsProvider = { if (isExpandedState.value) 180L else 320L },
         sampleWhilePausedMs = 800L,
-        isVisible = shouldRunRealtimeUpdates
+        isVisibleProvider = { shouldRunRealtimeUpdatesState.value }
     )
 
     var sliderDragValue by remember { mutableStateOf<Float?>(null) }
@@ -1833,8 +1890,8 @@ private fun PlayerProgressBarSection(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    val shouldAnimateWavyProgress by remember(shouldRunRealtimeUpdates, isPlayingProvider) {
-        derivedStateOf { shouldRunRealtimeUpdates && isPlayingProvider() }
+    val shouldAnimateWavyProgressState = remember(shouldRunRealtimeUpdatesState, isPlayingProvider) {
+        derivedStateOf { shouldRunRealtimeUpdatesState.value && isPlayingProvider() }
     }
 
     // Always drive the thumb from smoothed progress to avoid visual jumps from 500ms raw ticks.
@@ -1858,7 +1915,7 @@ private fun PlayerProgressBarSection(
     // No LaunchedEffect/snapshotFlow needed anymore. 
     // smoothProgressState is already 60fps animated.
 
-    val effectivePositionState = remember(durationForCalc, animatedProgressState, isVisible, displayDurationValue) {
+    val effectivePositionState = remember(durationForCalc, animatedProgressState, displayDurationValue) {
         derivedStateOf {
              val progress = animatedProgressState.value
              (progress * durationForCalc).roundToLong().coerceIn(0L, displayDurationValue)
@@ -1878,7 +1935,9 @@ private fun PlayerProgressBarSection(
         isSheetDragGestureActiveProvider = isSheetDragGestureActiveProvider,
         sharedBoundsModifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
         expansionFractionProvider = expansionFractionProvider,
-        isExpandedOverride = currentSheetState == PlayerSheetState.EXPANDED,
+        isExpandedProvider = { currentSheetStateProvider() == PlayerSheetState.EXPANDED },
+        precomposeContent = precomposeContent,
+        precomposeOrder = SECTION_ORDER_PROGRESS,
         normalStartThreshold = 0.08f,
         delayAppearThreshold = (loadingTweaks?.contentAppearThresholdPercent ?: 0) / 100f,
         delayCloseThreshold = 1f - ((loadingTweaks?.contentCloseThresholdPercent ?: 0) / 100f),
@@ -1926,7 +1985,7 @@ private fun PlayerProgressBarSection(
                     activeTrackColor = activeTrackColor,
                     inactiveTrackColor = inactiveTrackColor,
                     interactionSource = interactionSource,
-                    isPlaying = shouldAnimateWavyProgress,
+                    isPlayingState = shouldAnimateWavyProgressState,
                     trackEdgePadding = progressSectionHorizontalInset,
                     durationMs = durationForCalc
                 )
@@ -1936,7 +1995,7 @@ private fun PlayerProgressBarSection(
             EfficientTimeLabels(
                 positionState = effectivePositionState,
                 duration = displayDurationValue,
-                isVisible = isVisible,
+                isVisibleState = isVisibleState,
                 textColor = timeTextColor,
                 audioMetaLabel = displayAudioMetaLabel,
                 horizontalTrackInset = progressSectionHorizontalInset
@@ -1954,7 +2013,7 @@ private fun EfficientSlider(
     activeTrackColor: Color,
     inactiveTrackColor: Color,
     interactionSource: MutableInteractionSource,
-    isPlaying: Boolean,
+    isPlayingState: androidx.compose.runtime.State<Boolean>,
     trackEdgePadding: Dp,
     durationMs: Long
 ) {
@@ -2005,7 +2064,7 @@ private fun EfficientSlider(
         activeTrackColor = activeTrackColor,
         inactiveTrackColor = inactiveTrackColor,
         thumbColor = thumbColor,
-        isPlaying = isPlaying,
+        isPlaying = isPlayingState.value,
         trackEdgePadding = trackEdgePadding,
         semanticsLabel = "Playback position",
         modifier = Modifier
@@ -2018,22 +2077,26 @@ private fun EfficientSlider(
 private fun EfficientTimeLabels(
     positionState: androidx.compose.runtime.State<Long>,
     duration: Long,
-    isVisible: Boolean,
+    isVisibleState: androidx.compose.runtime.State<Boolean>,
     textColor: Color,
     audioMetaLabel: String?,
     horizontalTrackInset: Dp
 ) {
-    val coarsePositionMs by remember(isVisible, positionState) {
+    val coarsePositionMsState = remember(isVisibleState, positionState) {
         derivedStateOf {
-            if (!isVisible) 0L
+            if (!isVisibleState.value) 0L
             else (positionState.value.coerceAtLeast(0L) / 1000L) * 1000L
         }
     }
-    val posStr by remember(isVisible, coarsePositionMs) {
-        derivedStateOf { if (isVisible) formatDuration(coarsePositionMs) else "--:--" }
+    val posStr by remember(isVisibleState, coarsePositionMsState) {
+        derivedStateOf {
+            if (isVisibleState.value) formatDuration(coarsePositionMsState.value) else "--:--"
+        }
     }
-    val durStr = remember(isVisible, duration) {
-        if (isVisible) formatDuration(duration.coerceAtLeast(0L)) else "--:--"
+    val durStr by remember(isVisibleState, duration) {
+        derivedStateOf {
+            if (isVisibleState.value) formatDuration(duration.coerceAtLeast(0L)) else "--:--"
+        }
     }
 
     Box(
@@ -2086,6 +2149,17 @@ private fun EfficientTimeLabels(
     }
 }
 
+/**
+ * One full player section behind its placeholder.
+ *
+ * The gate ([nextThresholdGateOpen], or the drag-release rule) decides when the real [content] is
+ * **shown**. Whether it is **composed** is a separate matter (see FullPlayerSectionGate.kt): with
+ * [precomposeContent] it is composed once while the sheet rests collapsed and then kept, hidden and
+ * out of reach of touches, so opening the gate during the expand animation only starts a fade.
+ *
+ * The sheet state, the drag flag and the expansion are all read through providers inside effects or
+ * the layout/draw phases: none of them recomposes the section's content.
+ */
 @Composable
 private fun DelayedContent(
     shouldDelay: Boolean,
@@ -2095,7 +2169,9 @@ private fun DelayedContent(
     isSheetDragGestureActiveProvider: () -> Boolean,
     sharedBoundsModifier: Modifier = Modifier,
     expansionFractionProvider: () -> Float,
-    isExpandedOverride: Boolean = false,
+    isExpandedProvider: () -> Boolean = { false },
+    precomposeContent: Boolean = false,
+    precomposeOrder: Int = 0,
     normalStartThreshold: Float,
     delayAppearThreshold: Float,
     delayCloseThreshold: Float,
@@ -2105,19 +2181,18 @@ private fun DelayedContent(
     val appearThreshold = delayAppearThreshold.coerceIn(0f, 1f)
     val closeThreshold = delayCloseThreshold.coerceIn(0f, 1f)
     var isDelayGateOpen by remember(shouldDelay) { mutableStateOf(!shouldDelay) }
-    // Read here, and only when the setting needs it: passing the flag down as a value recomposed
-    // the whole full player on the first and the last frame of every sheet drag.
-    val isSheetDragGestureActive = switchOnDragRelease && isSheetDragGestureActiveProvider()
+    var isContentPrecomposed by remember { mutableStateOf(false) }
+    // The providers are not effect keys: a caller handing in a new lambda must not restart the gate.
+    val latestIsSheetDragGestureActiveProvider by rememberUpdatedState(isSheetDragGestureActiveProvider)
+    val latestIsExpandedProvider by rememberUpdatedState(isExpandedProvider)
+    val latestExpansionFractionProvider by rememberUpdatedState(expansionFractionProvider)
 
     LaunchedEffect(
         shouldDelay,
         appearThreshold,
         closeThreshold,
         applyPlaceholderDelayOnClose,
-        switchOnDragRelease,
-        isSheetDragGestureActive,
-        isExpandedOverride,
-        expansionFractionProvider
+        switchOnDragRelease
     ) {
         if (!shouldDelay) {
             isDelayGateOpen = true
@@ -2125,70 +2200,68 @@ private fun DelayedContent(
         }
 
         if (switchOnDragRelease) {
-            if (isSheetDragGestureActive) {
-                return@LaunchedEffect
-            }
+            // collectLatest: a drag starting or the sheet state flipping abandons a pending close.
+            snapshotFlow { latestIsSheetDragGestureActiveProvider() to latestIsExpandedProvider() }
+                .collectLatest { (isSheetDragGestureActive, isExpanded) ->
+                    if (isSheetDragGestureActive) return@collectLatest
 
-            if (isExpandedOverride) {
-                isDelayGateOpen = true
-            } else {
-                snapshotFlow { expansionFractionProvider().coerceIn(0f, 1f) }
-                    .first { fraction -> fraction <= 0.001f }
-                // The full player is invisible from here on. Swapping its content for the
-                // placeholders is heavy, so wait until the mini player has finished landing.
-                kotlinx.coroutines.delay(DELAYED_CONTENT_CLOSE_SETTLE_MS)
-                isDelayGateOpen = false
-            }
+                    if (isExpanded) {
+                        isDelayGateOpen = true
+                    } else {
+                        snapshotFlow { latestExpansionFractionProvider().coerceIn(0f, 1f) }
+                            .first { fraction -> fraction <= 0.001f }
+                        // The full player is invisible from here on. Swapping its content for the
+                        // placeholders is work, so wait until the mini player has finished landing.
+                        kotlinx.coroutines.delay(DELAYED_CONTENT_CLOSE_SETTLE_MS)
+                        isDelayGateOpen = false
+                    }
+                }
             return@LaunchedEffect
         }
 
-        var previousExpansionFraction = expansionFractionProvider().coerceIn(0f, 1f)
-        var previousExpandedOverride = isExpandedOverride
+        var previousExpansionFraction = latestExpansionFractionProvider().coerceIn(0f, 1f)
 
         snapshotFlow {
-            val rawExpansionFraction = expansionFractionProvider().coerceIn(0f, 1f)
-            val effectiveExpansionFraction =
-                if (isExpandedOverride && rawExpansionFraction >= 0.985f) 1f else rawExpansionFraction
             DelayedContentFrame(
-                rawExpansionFraction = rawExpansionFraction,
-                effectiveExpansionFraction = effectiveExpansionFraction,
-                isExpandedOverride = isExpandedOverride
+                rawExpansionFraction = latestExpansionFractionProvider().coerceIn(0f, 1f),
+                isExpanded = latestIsExpandedProvider()
             )
         }.collect { frame ->
-            val isCollapsingByFraction =
-                frame.rawExpansionFraction < previousExpansionFraction - 0.001f
-            val isExpandingByFraction =
-                frame.rawExpansionFraction > previousExpansionFraction + 0.001f
-            val justStartedCollapsing =
-                previousExpandedOverride && !frame.isExpandedOverride
-            val justStartedExpanding =
-                !previousExpandedOverride && frame.isExpandedOverride
-            val isCollapsing = isCollapsingByFraction || justStartedCollapsing
-            val isExpanding = isExpandingByFraction || justStartedExpanding
-            val isFullyExpanded =
-                frame.isExpandedOverride && frame.effectiveExpansionFraction >= 0.985f
-
-            if (frame.effectiveExpansionFraction <= 0.001f && !frame.isExpandedOverride) {
-                isDelayGateOpen = false
-            } else if (isFullyExpanded) {
-                isDelayGateOpen = true
-            } else if (isDelayGateOpen) {
-                if (applyPlaceholderDelayOnClose &&
-                    isCollapsing &&
-                    frame.effectiveExpansionFraction <= closeThreshold
-                ) {
-                    isDelayGateOpen = false
-                }
-            } else if (
-                frame.effectiveExpansionFraction >= appearThreshold &&
-                    (!applyPlaceholderDelayOnClose || isExpanding || frame.isExpandedOverride)
-            ) {
-                isDelayGateOpen = true
-            }
-
+            isDelayGateOpen = nextThresholdGateOpen(
+                isOpen = isDelayGateOpen,
+                fraction = frame.rawExpansionFraction,
+                previousFraction = previousExpansionFraction,
+                isSheetExpanded = frame.isExpanded,
+                appearThreshold = appearThreshold,
+                closeThreshold = closeThreshold,
+                applyPlaceholderDelayOnClose = applyPlaceholderDelayOnClose
+            )
             previousExpansionFraction = frame.rawExpansionFraction
-            previousExpandedOverride = frame.isExpandedOverride
         }
+    }
+
+    // Compose the real content ahead of time, while the sheet rests collapsed. Each section waits
+    // its turn so the work is spread over several frames, and it is done once: from then on the
+    // content stays composed (hidden while the gate is closed).
+    LaunchedEffect(
+        shouldDelay,
+        precomposeContent,
+        precomposeOrder
+    ) {
+        if (!shouldDelay || !precomposeContent || isContentPrecomposed) return@LaunchedEffect
+        val sheetAtRest = {
+            canPrecomposeSection(
+                expansionFraction = latestExpansionFractionProvider(),
+                isSheetExpanded = latestIsExpandedProvider(),
+                isSheetDragActive = latestIsSheetDragGestureActiveProvider()
+            )
+        }
+        while (true) {
+            snapshotFlow { sheetAtRest() }.first { it }
+            kotlinx.coroutines.delay(sectionPrecomposeDelayMs(precomposeOrder))
+            if (sheetAtRest()) break
+        }
+        isContentPrecomposed = true
     }
 
     val baseAlphaProvider = remember(normalStartThreshold, expansionFractionProvider) {
@@ -2198,7 +2271,7 @@ private fun DelayedContent(
                 .coerceIn(0f, 1f)
         }
     }
-    val contentBlendAlpha by animateFloatAsState(
+    val contentBlendAlphaState = animateFloatAsState(
         targetValue = if (isDelayGateOpen) 1f else 0f,
         animationSpec = if (isDelayGateOpen) {
             tween(durationMillis = 260, easing = FastOutSlowInEasing)
@@ -2207,7 +2280,7 @@ private fun DelayedContent(
         },
         label = "DelayedContentBlendAlpha"
     )
-    val placeholderBlendAlpha by animateFloatAsState(
+    val placeholderBlendAlphaState = animateFloatAsState(
         targetValue = if (isDelayGateOpen) 0f else 1f,
         animationSpec = if (isDelayGateOpen) {
             tween(durationMillis = 360, easing = FastOutSlowInEasing)
@@ -2216,23 +2289,42 @@ private fun DelayedContent(
         },
         label = "DelayedPlaceholderBlendAlpha"
     )
+    // Derived: reading the animated alpha here recomposed this section on every frame of the blend.
+    val isPlaceholderLayerNeeded by remember(placeholderBlendAlphaState) {
+        derivedStateOf { placeholderBlendAlphaState.value > 0.001f }
+    }
 
     if (shouldDelay) {
         Box(modifier = sharedBoundsModifier) {
-            val shouldComposeContent = isDelayGateOpen
+            val shouldComposeContent = shouldComposeSectionContent(
+                isGateOpen = isDelayGateOpen,
+                isPrecomposed = isContentPrecomposed
+            )
 
             if (shouldComposeContent) {
+                // While the gate is closed (and its fade-out has finished) the content is composed
+                // but must not be there for the user: it is placed far outside the section, so it
+                // takes no touches, and its layer has alpha 0. Read in the placement block, so the
+                // gate opening only moves it back.
+                val isContentParked by remember(shouldDelay, contentBlendAlphaState) {
+                    derivedStateOf { !isDelayGateOpen && contentBlendAlphaState.value <= 0.001f }
+                }
                 Box(
-                    modifier = Modifier.graphicsLayer {
-                        alpha = contentBlendAlpha * baseAlphaProvider()
-                    }
+                    modifier = Modifier
+                        .offset {
+                            if (isContentParked) IntOffset(0, HIDDEN_SECTION_CONTENT_OFFSET_PX)
+                            else IntOffset.Zero
+                        }
+                        .graphicsLayer {
+                            alpha = contentBlendAlphaState.value * baseAlphaProvider()
+                        }
                 ) {
                     content()
                 }
             }
-            if (showPlaceholders && placeholderBlendAlpha > 0.001f) {
+            if (showPlaceholders && isPlaceholderLayerNeeded) {
                 Box(
-                    modifier = Modifier.graphicsLayer { alpha = placeholderBlendAlpha }
+                    modifier = Modifier.graphicsLayer { alpha = placeholderBlendAlphaState.value }
                 ) {
                     placeholder()
                 }
@@ -2247,10 +2339,12 @@ private fun DelayedContent(
     }
 }
 
+/** Far enough to be outside any screen; see [DelayedContent]. */
+private const val HIDDEN_SECTION_CONTENT_OFFSET_PX = 100_000
+
 private data class DelayedContentFrame(
     val rawExpansionFraction: Float,
-    val effectiveExpansionFraction: Float,
-    val isExpandedOverride: Boolean
+    val isExpanded: Boolean
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -2294,6 +2388,9 @@ private fun PlayerSongInfo(
                 val fraction = expansionFractionProvider()
                 alpha = fraction // Or apply specific fade logic if desired
                 translationY = (1f - fraction) * 24f
+                // Two lines of text that do not overlap: fade them directly instead of through
+                // an offscreen buffer on every frame of the transition.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
     ) {
         // We pass 1f to AutoScrollingTextOnDemand because the alpha/translation is now handled by the parent Column graphicsLayer
@@ -2762,7 +2859,7 @@ private fun BottomToggleRow(
                     onFavoriteToggle()
                 },
                 iconId = if (isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24,
-                contentDesc = "Favourite"
+                contentDesc = if (isFavorite) "Unlike" else "Like"
             )
             sleepTimerSlot(commonModifier)
         }
