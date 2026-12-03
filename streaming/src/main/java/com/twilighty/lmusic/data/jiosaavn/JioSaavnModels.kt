@@ -26,10 +26,11 @@ data class JioSaavnTrack(
     override val artist: String = "",
     val album: String = "",
     override val thumbnailUrl: String? = null,
-    val durationMs: Long = 0L,
+    override val durationMs: Long = 0L,
     val albumId: String? = null,
     val year: String = "",
 ) : StreamingTrack {
+    override val albumName: String get() = album
     override val key: String get() = id
 }
 
@@ -44,6 +45,8 @@ data class JioSaavnCollection(
 ) : StreamingCollection {
     override val key: String get() = "${kind.name}:$id"
     override val importable: Boolean get() = kind != JioSaavnItemKind.ARTIST
+    override val isArtist: Boolean get() = kind == JioSaavnItemKind.ARTIST
+    override val isAlbum: Boolean get() = kind == JioSaavnItemKind.ALBUM
 }
 
 data class JioSaavnShelf(
