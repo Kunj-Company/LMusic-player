@@ -23,7 +23,6 @@ internal class QueueSheetController(
     private val queueSheetOffset: Animatable<Float, AnimationVector1D>,
     private val hiddenOffsetProvider: () -> Float,
     private val allowInteractionProvider: () -> Boolean,
-    private val minFlingTravelPxProvider: () -> Float,
     private val dragThresholdPxProvider: () -> Float,
     private val showQueueSheetProvider: () -> Boolean,
     private val onShowQueueSheetChange: (Boolean) -> Unit
@@ -158,20 +157,13 @@ internal class QueueSheetController(
         val settledOffset = pendingDragTarget ?: dragOffsetCache ?: queueSheetOffset.value
         resetDragPipeline()
 
-        val isFastUpward = velocity < -520f
-        val isFastDownward = velocity > 700f
-        val minFlingTravelPx = minFlingTravelPxProvider()
-        val hasMeaningfulUpwardTravel = totalDrag < -minFlingTravelPx
-        // Quick upward flicks on full player can be short in travel but high in intent.
-        val hasQuickUpwardTravel = totalDrag < -(minFlingTravelPx * 0.35f)
-        val shouldExpandFromQuickFling = isFastUpward && hasQuickUpwardTravel
-        val dragThresholdPx = dragThresholdPxProvider()
-        val shouldExpand = shouldExpandFromQuickFling ||
-            (isFastUpward && hasMeaningfulUpwardTravel) ||
-            (!isFastDownward && (
-                settledOffset < hiddenOffset - dragThresholdPx ||
-                    totalDrag < -dragThresholdPx
-                ))
+        val shouldExpand = shouldQueueSheetSettleExpanded(
+            settledOffset = settledOffset,
+            hiddenOffset = hiddenOffset,
+            totalDrag = totalDrag,
+            velocity = velocity,
+            dragThresholdPx = dragThresholdPxProvider()
+        )
 
         animate(shouldExpand)
     }
