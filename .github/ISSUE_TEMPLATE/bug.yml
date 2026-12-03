@@ -58,6 +58,12 @@ body:
       label: Device and Android / Wear OS version
       placeholder: "Samsung S23, Android 16 / Galaxy Watch5 Pro, Wear OS 6"
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Filled in by the app's "Report a problem" screen (Settings › About). Secrets and personal data are removed before it leaves the device.
+      render: text
+  - type: textarea
     id: logs
     attributes:
       label: Logs or screenshots
