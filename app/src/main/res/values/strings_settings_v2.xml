@@ -1,0 +1,378 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Strings of the redesigned Settings (presentation/settings). English only.
+    Every name starts with settings2_ so nothing collides with the old settings strings,
+    which stay in strings_settings.xml until the old screens are deleted.
+
+    Wording rules: sentence case, start with the key noun, positive wording,
+    "navigation bar" (never NavBar / navbar), costs through the settings2_cost_* strings.
+
+    One block per owner. Add strings ONLY inside your own block.
+-->
+<resources>
+
+    <!-- ===================================================================== -->
+    <!-- FOUNDATION (Phase A): home, page titles, search, shared parts          -->
+    <!-- ===================================================================== -->
+
+    <!-- Page titles and the one-line summary shown on the row that opens the page -->
+    <string name="settings2_page_library_title">Library</string>
+    <string name="settings2_page_library_subtitle">Folders, scanning, artists</string>
+    <string name="settings2_page_playback_title">Playback</string>
+    <string name="settings2_page_playback_subtitle">Crossfade, shuffle, queue, background play</string>
+    <string name="settings2_page_audio_title">Sound</string>
+    <string name="settings2_page_audio_subtitle">Equalizer, volume levelling, streaming quality</string>
+    <string name="settings2_page_appearance_title">Appearance</string>
+    <string name="settings2_page_appearance_subtitle">Theme, colours, player, navigation bar</string>
+    <string name="settings2_page_appearance_player_title">Now playing</string>
+    <string name="settings2_page_appearance_player_subtitle">Player colours, artwork, file info</string>
+    <string name="settings2_page_appearance_navbar_title">Navigation bar</string>
+    <string name="settings2_page_appearance_navbar_subtitle">Style, compact mode, corners, liquid glass</string>
+    <string name="settings2_page_appearance_screensaver_title">Screensaver</string>
+    <string name="settings2_page_appearance_screensaver_subtitle">Clock, weather, burn-in protection</string>
+    <string name="settings2_page_lyrics_title">Lyrics</string>
+    <string name="settings2_page_lyrics_subtitle">Sources, synced lyrics, lyrics screen</string>
+    <string name="settings2_page_controls_title">Gestures and haptics</string>
+    <string name="settings2_page_controls_subtitle">Shake, flip, taps, vibration</string>
+    <string name="settings2_page_services_title">Accounts and services</string>
+    <string name="settings2_page_services_subtitle">Connected accounts, YouTube Music, JioSaavn</string>
+    <string name="settings2_page_data_title">Backup and storage</string>
+    <string name="settings2_page_data_subtitle">Back up, restore, cache</string>
+    <string name="settings2_page_ai_title">AI features (beta)</string>
+    <string name="settings2_page_ai_subtitle">Provider, API key, model</string>
+    <string name="settings2_page_experimental_title">Experimental</string>
+    <string name="settings2_page_experimental_subtitle">Smart features, maintenance tools</string>
+    <string name="settings2_page_about_title">About and updates</string>
+    <string name="settings2_page_about_subtitle">Updates, version, permissions</string>
+    <string name="settings2_page_placeholder">The %1$s settings are being moved here.</string>
+
+    <!-- Settings home -->
+    <string name="settings2_home_more">More</string>
+    <string name="settings2_home_equalizer">Equalizer</string>
+    <string name="settings2_home_streaming_quality">Streaming quality</string>
+    <string name="settings2_home_streaming_quality_value">YouTube Music %1$s · JioSaavn %2$s</string>
+    <string name="settings2_home_crossfade">Crossfade</string>
+    <string name="settings2_home_backup">Backup</string>
+    <string name="settings2_home_backup_last">Last backup %1$s</string>
+    <string name="settings2_home_backup_never">Not backed up yet</string>
+
+    <!-- Theme (home and Appearance share these) -->
+    <string name="settings2_theme_title">Theme</string>
+    <string name="settings2_theme_light">Light</string>
+    <string name="settings2_theme_dark">Dark</string>
+    <string name="settings2_theme_follow_system">Follow system</string>
+
+    <!-- Search -->
+    <string name="settings2_search_hint">Search settings</string>
+    <string name="settings2_search_clear">Clear search</string>
+    <string name="settings2_search_no_results">No settings match “%1$s”</string>
+    <string name="settings2_search_no_results_hint">Try a shorter word, or another name for the setting.</string>
+    <plurals name="settings2_search_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+
+    <!-- Shared values and parts -->
+    <string name="settings2_value_on">On</string>
+    <string name="settings2_value_off">Off</string>
+    <string name="settings2_value_seconds">%1$d s</string>
+    <string name="settings2_advanced_title">Advanced</string>
+    <string name="settings2_state_expanded">Expanded</string>
+    <string name="settings2_state_collapsed">Collapsed</string>
+
+    <!-- Costs: appended to a subtitle by costNote(). Keep them as full sentences. -->
+    <string name="settings2_cost_battery">Uses more battery.</string>
+    <string name="settings2_cost_mobile_data">Uses more mobile data.</string>
+    <string name="settings2_cost_performance">May slow down older phones.</string>
+    <string name="settings2_cost_storage">Uses more storage.</string>
+
+    <!-- ===================================================================== -->
+    <!-- B1: library, lyrics   (prefix: settings2_library_ / settings2_lyrics_)  -->
+    <!-- ===================================================================== -->
+
+    <!-- Library -->
+    <string name="settings2_library_excluded_title">Excluded subfolders</string>
+    <string name="settings2_library_excluded_subtitle">Skip folders inside your music folders</string>
+    <string name="settings2_library_excluded_hint">Mark folders inside your music folders that LMusic should skip.</string>
+    <string name="settings2_library_organise">Organise</string>
+    <string name="settings2_library_artists_title">Artists</string>
+    <string name="settings2_library_artists_subtitle">How songs with several artists are split and grouped</string>
+    <string name="settings2_library_health_title">Library health</string>
+    <string name="settings2_library_health_subtitle">Find missing tags, artwork and duplicates, and fix them in one go</string>
+    <string name="settings2_library_advanced_summary">Minimum song duration, minimum tracks per album, .lrc scanning</string>
+    <string name="settings2_library_min_duration_title">Minimum song duration</string>
+    <string name="settings2_library_min_duration_subtitle">Shorter audio files, such as ringtones and voice notes, are left out of the library.</string>
+    <string name="settings2_library_min_tracks_title">Minimum tracks per album</string>
+    <string name="settings2_library_min_tracks_subtitle">Albums with fewer songs are hidden from the Albums tab and from search. Their songs stay in the library.</string>
+    <string name="settings2_library_scan_lrc_title">Scan .lrc files with the library</string>
+    <string name="settings2_library_scan_lrc_subtitle">When the library refreshes, .lrc files in a song\'s folder are added as its lyrics.</string>
+    <string name="settings2_library_full_rescan_running">Running full rescan</string>
+    <string name="settings2_library_full_rescan_started">Full rescan started…</string>
+    <string name="settings2_library_sync_finished">Library sync finished</string>
+    <string name="settings2_library_rebuild_dialog_title">Rebuild database?</string>
+    <string name="settings2_library_rebuild_dialog_text">This will completely rebuild your music library from scratch. All imported lyrics, favorites, and custom metadata will be lost. This action cannot be undone.</string>
+    <string name="settings2_library_rebuild_confirm">Rebuild database</string>
+    <string name="settings2_library_rebuilding">Rebuilding database</string>
+    <string name="settings2_library_rebuilding_started">Rebuilding database…</string>
+
+    <!-- Lyrics -->
+    <string name="settings2_lyrics_finding">Finding lyrics</string>
+    <string name="settings2_lyrics_find_online_title">Find synced lyrics online</string>
+    <string name="settings2_lyrics_find_online_subtitle">When a song on this device has no timed lyrics, look them up on LRCLIB as it plays and keep them for offline use.</string>
+    <string name="settings2_lyrics_source_order_title">Source order</string>
+    <string name="settings2_lyrics_source_order_subtitle">Which source is tried first when looking for lyrics</string>
+    <string name="settings2_lyrics_source_embedded_first">Embedded first</string>
+    <string name="settings2_lyrics_source_online_first">Online first</string>
+    <string name="settings2_lyrics_source_local_first">Local (.lrc) first</string>
+    <string name="settings2_lyrics_screen">Lyrics screen</string>
+    <string name="settings2_lyrics_immersive_title">Immersive lyrics</string>
+    <string name="settings2_lyrics_immersive_subtitle">Hides the controls and enlarges the text</string>
+    <string name="settings2_lyrics_hide_controls_title">Hide controls after</string>
+    <string name="settings2_lyrics_hide_controls_subtitle">Time before the controls hide</string>
+    <string name="settings2_lyrics_needs_immersive">Turn on Immersive lyrics first</string>
+    <string name="settings2_lyrics_animated_title">Animated lyrics</string>
+    <string name="settings2_lyrics_animated_subtitle">Lyrics move with spring animations and visual effects. May drop frames on older phones.</string>
+    <string name="settings2_lyrics_needs_animated">Turn on Animated lyrics first</string>
+    <string name="settings2_lyrics_blur_title">Blur</string>
+    <string name="settings2_lyrics_blur_subtitle">Blurs the lines that are not being sung</string>
+    <string name="settings2_lyrics_blur_strength_title">Blur strength</string>
+    <string name="settings2_lyrics_blur_strength_subtitle">How strong the blur is</string>
+    <string name="settings2_lyrics_needs_blur">Turn on Blur first</string>
+    <string name="settings2_lyrics_blur_strength_value">%1$.1f×</string>
+    <string name="settings2_lyrics_reset_title">Reset imported lyrics</string>
+    <string name="settings2_lyrics_reset_subtitle">Removes all imported lyrics from the database</string>
+    <string name="settings2_lyrics_reset_dialog_title">Reset imported lyrics?</string>
+    <string name="settings2_lyrics_reset_dialog_text">This action cannot be undone.</string>
+    <string name="settings2_lyrics_reset_confirm">Reset lyrics</string>
+
+    <!-- B1 END -->
+
+    <!-- ===================================================================== -->
+    <!-- B2: playback, audio, services                                          -->
+    <!-- (prefix: settings2_playback_ / settings2_audio_ / settings2_services_) -->
+    <!-- ===================================================================== -->
+
+    <!-- Playback -->
+    <string name="settings2_playback_transitions">Transitions</string>
+    <string name="settings2_playback_crossfade">Crossfade</string>
+    <string name="settings2_playback_crossfade_desc">Blends the end of one song into the start of the next.</string>
+    <string name="settings2_playback_crossfade_length">Crossfade length</string>
+    <string name="settings2_playback_shuffle_queue">Shuffle and queue</string>
+    <string name="settings2_playback_remember_shuffle">Remember shuffle</string>
+    <string name="settings2_playback_remember_shuffle_desc">Keeps shuffle on or off after you close the app.</string>
+    <string name="settings2_playback_queue_history">Show queue history</string>
+    <string name="settings2_playback_queue_history_desc">Shows the songs you already played in the queue.</string>
+    <string name="settings2_playback_background">In the background</string>
+    <string name="settings2_playback_keep_playing">Keep playing after closing</string>
+    <string name="settings2_playback_keep_playing_desc">When off, swiping the app away from recents stops the music.</string>
+    <string name="settings2_playback_devices">Devices</string>
+    <string name="settings2_playback_headphones_resume">Resume when headphones reconnect</string>
+    <string name="settings2_playback_headphones_resume_desc">If music paused because headphones disconnected, it starts again when they reconnect.</string>
+    <string name="settings2_playback_cast_autoplay">Start playing when casting connects</string>
+    <string name="settings2_playback_cast_autoplay_desc">Music starts at once after you connect to or disconnect from a cast device.</string>
+
+    <!-- Sound (page id: audio) -->
+    <string name="settings2_audio_equalizer">Equalizer</string>
+    <string name="settings2_audio_volume_levelling">Volume levelling</string>
+    <string name="settings2_audio_volume_levelling_desc">Keeps volume even between songs (ReplayGain). Uses the ReplayGain tags in your files.</string>
+    <string name="settings2_audio_level_by">Level by</string>
+    <string name="settings2_audio_level_by_desc">Track evens out every song. Album keeps the loudness differences inside an album.</string>
+    <string name="settings2_audio_level_by_disabled">Turn on Volume levelling first.</string>
+    <string name="settings2_audio_level_by_track">Track</string>
+    <string name="settings2_audio_level_by_album">Album</string>
+    <string name="settings2_audio_streaming_quality">Streaming quality</string>
+    <string name="settings2_audio_download_quality">Download quality</string>
+    <string name="settings2_audio_service_ytmusic">YouTube Music</string>
+    <string name="settings2_audio_service_jiosaavn">JioSaavn</string>
+    <string name="settings2_audio_quality_kbps">%1$s · %2$d kbps</string>
+    <string name="settings2_audio_ytmusic_stream_desc">High plays the best audio YouTube offers. Normal and Data saver use less mobile data.</string>
+    <string name="settings2_audio_jiosaavn_stream_desc">JioSaavn decides what each account gets: 320 kbps is a Pro feature. The player shows the bitrate you got. Lower quality uses less mobile data.</string>
+    <string name="settings2_audio_ytmusic_download_desc">Downloads are saved as tagged Opus files in Music/LMusic/YouTube Music.</string>
+    <string name="settings2_audio_jiosaavn_download_desc">Downloads are saved as tagged .m4a files in Music/LMusic/JioSaavn.</string>
+    <string name="settings2_audio_output">Output</string>
+    <string name="settings2_audio_hifi">Hi-Fi output</string>
+    <string name="settings2_audio_hifi_desc">32-bit float output. Paused while the equalizer is on. Turn off if playback stutters.</string>
+    <string name="settings2_audio_hifi_unsupported">Not supported on this device.</string>
+    <string name="settings2_audio_device_info">Device audio info</string>
+    <string name="settings2_audio_device_info_desc">What this phone and its audio output support.</string>
+
+    <!-- Accounts and services -->
+    <string name="settings2_services_accounts">Accounts</string>
+    <string name="settings2_services_accounts_desc">Connect or sign out of music services.</string>
+    <plurals name="settings2_services_accounts_connected">
+        <item quantity="one">%1$d connected</item>
+        <item quantity="other">%1$d connected</item>
+    </plurals>
+    <string name="settings2_services_accounts_none">None connected</string>
+    <string name="settings2_services_ytmusic">YouTube Music</string>
+    <string name="settings2_services_jiosaavn">JioSaavn</string>
+    <string name="settings2_services_search_suggestions">Search suggestions</string>
+    <string name="settings2_services_search_suggestions_desc">Suggests searches from YouTube as you type. Each keystroke is sent to YouTube.</string>
+    <string name="settings2_services_quality">Quality</string>
+    <string name="settings2_services_quality_desc">Streaming and download quality.</string>
+
+    <!-- B2 END -->
+
+    <!-- ===================================================================== -->
+    <!-- B3: appearance and its sub-pages                                       -->
+    <!-- (prefix: settings2_appearance_ / settings2_player_ / settings2_navbar_ -->
+    <!--  / settings2_screensaver_)                                             -->
+    <!-- ===================================================================== -->
+
+    <!-- Appearance -->
+    <string name="settings2_appearance_theme_desc">Light, dark, or the same as your phone.</string>
+    <string name="settings2_appearance_colours">App colours</string>
+    <string name="settings2_appearance_colours_desc">LMusic\'s own colours, or colours from your wallpaper.</string>
+    <string name="settings2_appearance_language">Language</string>
+    <string name="settings2_appearance_language_desc">The app restarts its screen to apply the change.</string>
+    <string name="settings2_appearance_screens">Screens</string>
+    <string name="settings2_appearance_home">Home</string>
+    <string name="settings2_appearance_classic_home">Show classic Home sections</string>
+    <string name="settings2_appearance_classic_home_desc">Album collage and Daily Mix below Your mix.</string>
+    <string name="settings2_appearance_collage_pattern">Collage pattern</string>
+    <string name="settings2_appearance_collage_pattern_desc">How the covers are arranged in the Your mix collage.</string>
+    <string name="settings2_appearance_collage_rotate">Rotate collage patterns</string>
+    <string name="settings2_appearance_collage_rotate_desc">Shows a different pattern each time you open Home.</string>
+    <string name="settings2_appearance_start_layout">Start and layout</string>
+    <string name="settings2_appearance_start_on">Start on</string>
+    <string name="settings2_appearance_start_on_desc">The tab LMusic opens on.</string>
+    <string name="settings2_appearance_library_tabs">Library tabs</string>
+    <string name="settings2_appearance_library_tabs_desc">How you move between Library tabs.</string>
+    <string name="settings2_appearance_library_tabs_row">Tab row</string>
+    <string name="settings2_appearance_library_tabs_pill">Pill and grid</string>
+    <string name="settings2_appearance_performance">Performance</string>
+    <string name="settings2_appearance_smooth_corners">Smooth corners</string>
+    <string name="settings2_appearance_smooth_corners_desc">Rounder, more natural corner shapes across the app.</string>
+
+    <!-- Appearance › Now playing -->
+    <string name="settings2_player_colours">Player colours</string>
+    <string name="settings2_player_colours_desc">Where the player takes its colours from.</string>
+    <string name="settings2_player_colours_album_art">Album art</string>
+    <string name="settings2_player_colours_system">System colours</string>
+    <string name="settings2_player_palette_style">Palette style</string>
+    <string name="settings2_player_palette_style_desc">How colours are picked from album art. Opens a live preview.</string>
+    <string name="settings2_player_artwork">Artwork</string>
+    <string name="settings2_player_carousel">Artwork carousel</string>
+    <string name="settings2_player_carousel_desc">How much of the next cover shows beside the current one.</string>
+    <string name="settings2_player_carousel_one_cover">One cover</string>
+    <string name="settings2_player_carousel_peek_next">Peek at next cover</string>
+    <string name="settings2_player_carousel_peek_two">Peek at two covers</string>
+    <string name="settings2_player_living_artwork">Living artwork</string>
+    <string name="settings2_player_living_artwork_desc">The cover breathes gently in time with the song.</string>
+    <string name="settings2_player_file_info">Show file info</string>
+    <string name="settings2_player_file_info_desc">Codec, bitrate and sample rate under the progress bar.</string>
+    <string name="settings2_player_art_resolution">Album art resolution</string>
+    <string name="settings2_player_art_resolution_desc">The largest size album art is loaded at in the player.</string>
+    <string name="settings2_player_loading_experiments">Player loading experiments</string>
+    <string name="settings2_player_loading_experiments_desc">Change what the player loads first when it opens.</string>
+
+    <!-- Appearance › Navigation bar -->
+    <string name="settings2_navbar_style">Style</string>
+    <string name="settings2_navbar_style_desc">A floating bar, or one that spans the screen.</string>
+    <string name="settings2_navbar_style_default">Default</string>
+    <string name="settings2_navbar_style_full_width">Full width</string>
+    <string name="settings2_navbar_compact">Compact mode</string>
+    <string name="settings2_navbar_compact_desc">Shows only icons and makes the navigation bar shorter.</string>
+    <string name="settings2_navbar_corner_radius">Corner radius</string>
+    <string name="settings2_navbar_corner_radius_desc">How round the corners of the navigation bar are.</string>
+    <string name="settings2_navbar_corner_radius_value">%1$d dp</string>
+    <string name="settings2_navbar_liquid_glass">Liquid glass effects</string>
+    <string name="settings2_navbar_liquid_glass_desc">Bends what scrolls behind the navigation bar and makes it squish when touched. Works the graphics chip harder and pauses in Battery Saver.</string>
+
+    <!-- B3 END -->
+
+    <!-- ===================================================================== -->
+    <!-- B4: controls, data, ai, experimental, about                            -->
+    <!-- (prefix: settings2_controls_ / settings2_data_ / settings2_ai_         -->
+    <!--  / settings2_experimental_ / settings2_about_)                         -->
+    <!-- ===================================================================== -->
+
+    <!-- controls -->
+    <string name="settings2_controls_in_player">In the player</string>
+    <string name="settings2_controls_tap_background">Tap background to close player</string>
+    <string name="settings2_controls_tap_background_desc">Tap the blurred background to close the player.</string>
+    <string name="settings2_controls_moving_around">Moving around</string>
+    <string name="settings2_controls_folder_back">Back gesture steps through folders</string>
+    <string name="settings2_controls_folder_back_desc">In the Folders tab, going back moves up one folder before leaving the Library.</string>
+    <string name="settings2_controls_haptics">Haptics</string>
+
+    <!-- data -->
+    <string name="settings2_data_back_up">Back up</string>
+    <string name="settings2_data_export">Export backup</string>
+    <string name="settings2_data_export_desc">%1$s Creates a .pxpl backup file.</string>
+    <string name="settings2_data_export_action">Choose and export</string>
+    <string name="settings2_data_restore">Restore</string>
+    <string name="settings2_data_import">Import backup</string>
+    <string name="settings2_data_import_desc">Browse for a file or pick a recent backup. The data you choose replaces what is on this phone.</string>
+    <string name="settings2_data_import_action">Choose and restore</string>
+    <string name="settings2_data_storage">Storage</string>
+    <string name="settings2_data_cache_limit">Album art cache limit</string>
+    <string name="settings2_data_cache_limit_value">%1$d MB</string>
+
+    <!-- ai -->
+    <string name="settings2_ai_provider_section">Provider</string>
+    <string name="settings2_ai_provider">AI provider</string>
+    <string name="settings2_ai_provider_desc">The service that answers AI requests.</string>
+    <string name="settings2_ai_safe_token">Safe token mode</string>
+    <string name="settings2_ai_safe_token_on">On: fast and cheap. Sends minimal data (about 1K tokens) to the AI.</string>
+    <string name="settings2_ai_safe_token_off">Off: deep context. Sends your full listening profile (about 8K tokens) for richer results.</string>
+    <string name="settings2_ai_key_section">API key</string>
+    <string name="settings2_ai_key_title">%1$s API key</string>
+    <string name="settings2_ai_key_desc">Get it from %1$s</string>
+    <string name="settings2_ai_source_gemini">Google AI Studio (aistudio.google.com)</string>
+    <string name="settings2_ai_source_deepseek">DeepSeek Platform (api.deepseek.com)</string>
+    <string name="settings2_ai_source_groq">Groq Console (console.groq.com)</string>
+    <string name="settings2_ai_source_mistral">Mistral AI Platform (console.mistral.ai)</string>
+    <string name="settings2_ai_source_nvidia">NVIDIA Build (build.nvidia.com)</string>
+    <string name="settings2_ai_source_kimi">Moonshot AI Platform (platform.moonshot.cn)</string>
+    <string name="settings2_ai_source_glm">Zhipu AI Open Platform (bigmodel.cn)</string>
+    <string name="settings2_ai_source_openai">OpenAI Platform (platform.openai.com)</string>
+    <string name="settings2_ai_source_openrouter">OpenRouter (openrouter.ai)</string>
+    <string name="settings2_ai_model_section">Model</string>
+    <string name="settings2_ai_model">AI model</string>
+    <string name="settings2_ai_model_desc">The model that answers requests.</string>
+    <string name="settings2_ai_models_loading">Loading available models…</string>
+    <string name="settings2_ai_prompt_section">Prompt</string>
+    <string name="settings2_ai_system_prompt">System prompt</string>
+    <string name="settings2_ai_system_prompt_desc">Change how the AI behaves.</string>
+    <string name="settings2_ai_usage_section">Usage</string>
+    <string name="settings2_ai_usage">Usage report</string>
+    <string name="settings2_ai_usage_desc">%1$s tokens in total\nPrompt: %2$s | Output: %3$s | Thought: %4$s</string>
+    <string name="settings2_ai_clear_logs">Clear logs</string>
+    <string name="settings2_ai_activity_log">Activity log (%1$d)</string>
+
+    <!-- experimental -->
+    <string name="settings2_experimental_smart_features">Smart features</string>
+    <string name="settings2_experimental_smart_features_desc">On-device song radio, mood mixes and insights</string>
+    <string name="settings2_experimental_maintenance">Maintenance</string>
+    <string name="settings2_experimental_daily_mix">Rebuild Daily Mix</string>
+    <string name="settings2_experimental_daily_mix_desc">Makes a new Daily Mix playlist now.</string>
+    <string name="settings2_experimental_daily_mix_dialog_title">Rebuild Daily Mix?</string>
+    <string name="settings2_experimental_stats">Rebuild stats</string>
+    <string name="settings2_experimental_stats_desc">Clears the stats cache and counts your listening history again.</string>
+    <string name="settings2_experimental_stats_dialog_title">Rebuild stats?</string>
+    <string name="settings2_experimental_colours">Rebuild album colours</string>
+    <string name="settings2_experimental_colours_desc">Rebuild the saved colours for every album cover, or pick one song to refresh.</string>
+    <string name="settings2_experimental_colours_empty">No songs with album art were found.</string>
+    <string name="settings2_experimental_colours_all">Rebuild all</string>
+    <string name="settings2_experimental_colours_running">Rebuilding…</string>
+    <string name="settings2_experimental_colours_choose">Choose song</string>
+    <string name="settings2_experimental_colours_dialog_title">Rebuild all album colours?</string>
+    <string name="settings2_experimental_colours_dialog_running_title">Rebuilding album colours</string>
+    <string name="settings2_experimental_developer">Developer tools</string>
+    <string name="settings2_experimental_test_setup">Test setup flow</string>
+    <string name="settings2_experimental_test_setup_desc">Opens the first-run setup screens again.</string>
+    <string name="settings2_experimental_test_crash">Trigger test crash</string>
+    <string name="settings2_experimental_test_crash_desc">Crashes the app on purpose to test crash reporting.</string>
+
+    <!-- about -->
+    <string name="settings2_about_updates">Updates</string>
+    <string name="settings2_about_app">App</string>
+    <string name="settings2_about_lmusic">About LMusic</string>
+    <string name="settings2_about_lmusic_desc">Version, credits and more</string>
+    <string name="settings2_about_permissions">App permissions</string>
+    <string name="settings2_about_permissions_desc">Notifications, music access, alarms</string>
+
+    <!-- B4 END -->
+
+</resources>

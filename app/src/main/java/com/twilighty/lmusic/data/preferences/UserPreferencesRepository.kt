@@ -125,6 +125,7 @@ constructor(
         val NAV_BAR_CORNER_RADIUS = intPreferencesKey("nav_bar_corner_radius")
         val NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         val NAV_BAR_COMPACT_MODE = booleanPreferencesKey("nav_bar_compact_mode")
+        val NAV_BAR_LIQUID_GLASS_EFFECTS = booleanPreferencesKey("nav_bar_liquid_glass_effects")
         val CAROUSEL_STYLE = stringPreferencesKey("carousel_style")
         val LIBRARY_NAVIGATION_MODE = stringPreferencesKey("library_navigation_mode")
         val LAUNCH_TAB = stringPreferencesKey("launch_tab")
@@ -213,6 +214,7 @@ constructor(
         // Lyrics Source Preference
         val LYRICS_SOURCE_PREFERENCE = stringPreferencesKey("lyrics_source_preference")
         val AUTO_SCAN_LRC_FILES = booleanPreferencesKey("auto_scan_lrc_files")
+        val FIND_SYNCED_LYRICS_ONLINE = booleanPreferencesKey("find_synced_lyrics_online")
 
         // Developer Options
         val ALBUM_ART_QUALITY = stringPreferencesKey("album_art_quality")
@@ -616,6 +618,21 @@ constructor(
     suspend fun setAutoScanLrcFiles(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_SCAN_LRC_FILES] = enabled
+        }
+    }
+
+    /**
+     * Whether a library song without timed lyrics is looked up online when it plays. On by default.
+     * Streamed songs are not affected: they have no other place to get lyrics from.
+     */
+    val findSyncedLyricsOnlineFlow: Flow<Boolean> =
+            dataStore.data.map { preferences ->
+                preferences[PreferencesKeys.FIND_SYNCED_LYRICS_ONLINE] ?: true
+            }
+
+    suspend fun setFindSyncedLyricsOnline(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIND_SYNCED_LYRICS_ONLINE] = enabled
         }
     }
 
@@ -1332,6 +1349,18 @@ constructor(
     suspend fun setNavBarCompactMode(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.NAV_BAR_COMPACT_MODE] = enabled
+        }
+    }
+
+    /** Refraction and squish on the bottom bar. Costs GPU, so it is off unless the user turns it on. */
+    val navBarLiquidGlassEffectsFlow: Flow<Boolean> =
+            dataStore.data.map { preferences ->
+                preferences[PreferencesKeys.NAV_BAR_LIQUID_GLASS_EFFECTS] ?: false
+            }
+
+    suspend fun setNavBarLiquidGlassEffects(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.NAV_BAR_LIQUID_GLASS_EFFECTS] = enabled
         }
     }
 
