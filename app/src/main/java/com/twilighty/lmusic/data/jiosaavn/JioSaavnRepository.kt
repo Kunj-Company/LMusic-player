@@ -184,7 +184,7 @@ class JioSaavnRepository @Inject constructor(
         val liked = JioSaavnCollection(
             id = LIKED_SONGS_ID,
             title = "Liked songs",
-            subtitle = "$likedCount songs",
+            subtitle = if (likedCount == 1) "1 song" else "$likedCount songs",
             kind = JioSaavnItemKind.PLAYLIST,
         ).takeIf { likedCount > 0 }
         return listOfNotNull(
