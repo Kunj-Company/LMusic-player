@@ -42,3 +42,6 @@ markdown.xml
 
 # CI signing material (never commit)
 .lmusic-signing/
+
+# Local working notes for maintainers and Claude sessions (see CLAUDE.md)
+.notes/
