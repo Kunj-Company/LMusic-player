@@ -279,12 +279,6 @@
     <string name="presentation_batch_g_cd_selected">Terpilih</string>
     <string name="presentation_batch_g_changelog_title">Log Perubahan</string>
     <string name="presentation_batch_g_changelog_view_github">Lihat di GitHub</string>
-    <string name="presentation_batch_g_presets_saved_title">Preset Tersimpan</string>
-    <string name="presentation_batch_g_presets_empty">Belum ada preset kustom yang tersimpan.</string>
-    <string name="presentation_batch_g_presets_cd_unpin">Lepas semat</string>
-    <string name="presentation_batch_g_presets_cd_pin">Sematkan</string>
-    <string name="presentation_batch_g_presets_cd_rename">Ubah nama</string>
-    <string name="presentation_batch_g_presets_cd_delete">Hapus</string>
     <string name="presentation_batch_g_beta_sheet_version">Beta 0.6.0</string>
     <string name="presentation_batch_g_beta_sheet_welcome_title">Selamat datang di LMusic 0.6.0-beta</string>
     <string name="presentation_batch_g_beta_sheet_welcome_body">Beta ini sekarang difokuskan pada stabilitas, performa, dan pemutaran lintas perangkat sambil merilis integrasi baru yang besar.</string>

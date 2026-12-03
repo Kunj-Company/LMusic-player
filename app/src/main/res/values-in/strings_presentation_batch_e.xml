@@ -132,15 +132,6 @@
         <item>2020-an</item>
     </string-array>
 
-    <!-- ReorderPresetsSheet -->
-    <string name="presentation_batch_e_reset_presets_title">Reset preset</string>
-    <string name="presentation_batch_e_reset_presets_message">Ini akan mengembalikan urutan preset dan visibilitas default. Lanjutkan?</string>
-    <string name="presentation_batch_e_manage_presets_title">Kelola preset</string>
-    <string name="presentation_batch_e_presets_drag_hint">Seret untuk mengurutkan ulang • Ketuk mata untuk menampilkan atau menyembunyikan</string>
-    <string name="presentation_batch_e_cd_reset_presets_default">Reset ke default</string>
-    <string name="presentation_batch_e_cd_visible">Terlihat</string>
-    <string name="presentation_batch_e_cd_hidden">Tersembunyi</string>
-
     <!-- DailyMixMenu -->
     <string name="presentation_batch_e_daily_mix_how_title">Bagaimana Daily Mix Anda dibuat</string>
     <string name="presentation_batch_e_daily_mix_how_body">Daily Mix Anda dibuat dari lagu-lagu favorit dan yang paling sering Anda putar. Kami juga menambahkan lagu dari artis dan genre yang Anda suka supaya Anda bisa menemukan musik baru.</string>
