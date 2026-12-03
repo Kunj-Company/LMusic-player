@@ -31,6 +31,7 @@ private const val PAGE_ID = "about"
 
 /** The whole UpdateSettings block: check weekly, check now, skip this version. */
 private const val ROW_UPDATES = "updates"
+private const val ROW_REPORT = "report_problem"
 private const val ROW_LAST_CRASH = "last_crash_report"
 private const val ROW_ABOUT_LMUSIC = "about_lmusic"
 private const val ROW_PERMISSIONS = "app_permissions"
@@ -62,6 +63,14 @@ val aboutSearchEntries: List<SettingsSearchEntry> = listOf(
         rowId = ROW_UPDATES, pageId = PAGE_ID, title = "Skip this version",
         keywords = listOf("skip update", "stop reminders", "ignore update", "update reminder"),
         section = SECTION_UPDATES,
+    ),
+    SettingsSearchEntry(
+        rowId = ROW_REPORT, pageId = PAGE_ID, title = "Report a problem",
+        keywords = listOf(
+            "report", "bug", "bug report", "issue", "github", "feedback", "problem", "crash",
+            "error", "not working", "help",
+        ),
+        section = SECTION_APP,
     ),
     SettingsSearchEntry(
         rowId = ROW_LAST_CRASH, pageId = PAGE_ID, title = "Last crash report",
@@ -98,13 +107,15 @@ fun AboutSettingsPage(ctx: SettingsPageContext) {
     }
 
     SettingsGroup(title = stringResource(R.string.settings2_about_app)) {
-        SettingsValueRow(
-            title = stringResource(R.string.report_settings_row),
-            value = null,
-            subtitle = stringResource(R.string.report_settings_row_desc),
-            leadingIcon = { SettingsLeadingIcon(Icons.Outlined.BugReport) },
-            onClick = { ctx.openRoute(Screen.ReportProblem.route) },
-        )
+        SettingsRow(ctx, ROW_REPORT) {
+            SettingsValueRow(
+                title = stringResource(R.string.report_settings_row),
+                value = null,
+                subtitle = stringResource(R.string.report_settings_row_desc),
+                leadingIcon = { SettingsLeadingIcon(Icons.Outlined.BugReport) },
+                onClick = { ctx.openRoute(Screen.ReportProblem.route) },
+            )
+        }
         // Shown only when a crash report is saved (view / share / clear).
         SettingsRow(ctx, ROW_LAST_CRASH) {
             LastCrashReportSetting()

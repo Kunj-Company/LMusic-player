@@ -107,7 +107,8 @@ fun ReportProblemScreen(
     Box(Modifier.fillMaxSize().background(Yuyu.canvas)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(bottom = bottomInset + 32.dp),
+            // Room for the mini player, which floats over this screen while a song is loaded.
+            contentPadding = PaddingValues(bottom = bottomInset + com.twilighty.lmusic.presentation.components.MiniPlayerHeight + 40.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "top") {
