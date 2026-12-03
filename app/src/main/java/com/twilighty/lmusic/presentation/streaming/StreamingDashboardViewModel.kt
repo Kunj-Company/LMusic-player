@@ -28,7 +28,20 @@ data class StreamingPage<T : StreamingTrack, C : StreamingCollection>(
     val shelves: List<StreamingShelf<T, C>> = emptyList(),
     /** The playlist or album shown, when it can be imported as an LMusic playlist. */
     val source: C? = null,
+    /** The playlist, album or artist this page was opened from (cover, subtitle, retry). */
+    val origin: C? = null,
 )
+
+enum class StreamingStatusKind {
+    /** A download or import is running. */
+    PROGRESS,
+    SUCCESS,
+    ERROR,
+    INFO,
+}
+
+/** A short message about a download, import or sign-out, shown as a toast. */
+data class StreamingStatus(val text: String, val kind: StreamingStatusKind)
 
 data class StreamingDashboardState<T : StreamingTrack, C : StreamingCollection>(
     val tab: StreamingTab = StreamingTab.FEED,
@@ -40,9 +53,16 @@ data class StreamingDashboardState<T : StreamingTrack, C : StreamingCollection>(
     val openPage: StreamingPage<T, C>? = null,
     /** Search suggestions for what is being typed. */
     val suggestions: List<String> = emptyList(),
-    val status: String? = null,
-    val loggedOut: Boolean = false,
-)
+    val status: StreamingStatus? = null,
+    /** How many pages are open (the shown one plus those back returns to). */
+    val pageDepth: Int = 0,
+    /** The last query searched, null before the first search. */
+    val searchedQuery: String? = null,
+    /** This session's searches, newest first. */
+    val recentSearches: List<String> = emptyList(),
+) {
+    val canGoBack: Boolean get() = openPage != null
+}
 
 /**
  * Feed, library and search of a streaming service, with playlist, album and artist
@@ -76,17 +96,20 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
 
     private val _state = MutableStateFlow(StreamingDashboardState<T, C>())
     val state: StateFlow<StreamingDashboardState<T, C>> = combine(_state, downloadStatus) { state, download ->
-        state.copy(status = download ?: state.status)
+        state.copy(status = download?.let(::downloadStatusOf) ?: state.status)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StreamingDashboardState())
 
     /** Pages opened from a list, so back returns to the one before (artist → album → back). */
     private val pageStack = ArrayDeque<StreamingPage<T, C>>()
     private var suggestJob: Job? = null
+    /** The running feed, library, search or page load; a newer one replaces it. */
+    private var loadJob: Job? = null
+    private var statusJob: Job? = null
 
     init {
         viewModelScope.launch {
             downloadStatus.collect { status ->
-                if (status != null && (status.startsWith("Saved") || status.contains("failed", ignoreCase = true))) {
+                if (status != null && downloadStatusOf(status).kind != StreamingStatusKind.PROGRESS) {
                     delay(3000)
                     clearDownloadStatus()
                 }
@@ -94,8 +117,70 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
         }
     }
 
+    /**
+     * The downloaders report plain text; this is the one place that maps their messages
+     * ("Downloading …", "Saved …", "Download failed: …", "Removed …", "Could not remove …").
+     */
+    private fun downloadStatusOf(text: String): StreamingStatus = StreamingStatus(
+        text = text,
+        kind = when {
+            text.startsWith("Downloading") -> StreamingStatusKind.PROGRESS
+            text.startsWith("Download failed") || text.startsWith("Could not") -> StreamingStatusKind.ERROR
+            else -> StreamingStatusKind.SUCCESS
+        },
+    )
+
+    /** Shows [status]; anything but progress hides itself after a few seconds. */
+    private fun showStatus(status: StreamingStatus) {
+        statusJob?.cancel()
+        _state.update { it.copy(status = status) }
+        if (status.kind == StreamingStatusKind.PROGRESS) return
+        statusJob = viewModelScope.launch {
+            delay(3000)
+            _state.update { if (it.status == status) it.copy(status = null) else it }
+        }
+    }
+
+    /** Hides the toast now. */
+    fun dismissStatus() {
+        statusJob?.cancel()
+        if (state.value.status?.kind != StreamingStatusKind.PROGRESS) clearDownloadStatus()
+        _state.update { it.copy(status = null) }
+    }
+
+    /** The options sheet can add to playlists and like, which need the song saved first. */
+    fun saveForOptions(track: T) {
+        prepareQueue(listOf(track), track)
+    }
+
+    private fun launchLoad(block: suspend () -> Unit) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { block() }
+    }
+
+    private fun pageDepth(open: StreamingPage<T, C>?): Int = pageStack.size + if (open != null) 1 else 0
+
     fun loadFeedTab() {
         refresh(StreamingTab.FEED)
+    }
+
+    private var seenLoggedIn: Boolean? = null
+
+    /**
+     * Called when the screen shows and whenever sign-in changes. Coming back to the
+     * screen keeps the tab and what was loaded; signing in or out reloads the feed.
+     */
+    fun onSession(loggedIn: Boolean) {
+        val previous = seenLoggedIn
+        seenLoggedIn = loggedIn
+        when {
+            previous == null -> if (_state.value.feed.isEmpty()) refresh(StreamingTab.FEED)
+            previous != loggedIn -> {
+                pageStack.clear()
+                _state.update { it.copy(library = emptyList(), openPage = null, pageDepth = 0) }
+                refresh(StreamingTab.FEED)
+            }
+        }
     }
 
     fun reload() {
@@ -105,9 +190,33 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
         refresh(tab)
     }
 
+    /** Tries what is on screen again: the open page, the last search, or the tab. */
+    fun retry() {
+        val current = _state.value
+        val page = current.openPage
+        when {
+            page != null -> page.origin?.let(::reloadPage)
+            current.tab == StreamingTab.SEARCH -> current.searchedQuery?.let { search(it) }
+            else -> reload()
+        }
+    }
+
+    fun removeRecentSearch(query: String) {
+        _state.update { it.copy(recentSearches = it.recentSearches - query) }
+    }
+
+    fun clearRecentSearches() {
+        _state.update { it.copy(recentSearches = emptyList()) }
+    }
+
     fun selectTab(tab: StreamingTab) {
         pageStack.clear()
-        _state.update { it.copy(tab = tab, openPage = null, error = null) }
+        val previous = _state.value
+        val stopLoad = previous.loading && (previous.tab != tab || previous.openPage != null)
+        if (stopLoad) loadJob?.cancel()
+        _state.update {
+            it.copy(tab = tab, openPage = null, error = null, loading = it.loading && !stopLoad, pageDepth = 0)
+        }
         when (tab) {
             StreamingTab.FEED -> if (_state.value.feed.isEmpty()) refresh(tab)
             StreamingTab.LIBRARY -> if (_state.value.library.isEmpty() && loggedInNow) refresh(tab)
@@ -118,29 +227,49 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
     fun search(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch {
+        launchLoad {
             suggestJob?.cancel()
             pageStack.clear()
             _state.update {
-                it.copy(tab = StreamingTab.SEARCH, loading = true, error = null, openPage = null, suggestions = emptyList())
+                it.copy(
+                    tab = StreamingTab.SEARCH,
+                    loading = true,
+                    error = null,
+                    openPage = null,
+                    pageDepth = 0,
+                    suggestions = emptyList(),
+                    searchedQuery = trimmed,
+                    recentSearches = (listOf(trimmed) + it.recentSearches.filterNot { r -> r.equals(trimmed, ignoreCase = true) }).take(8),
+                )
             }
             runCatching { loadSearch(trimmed) }
                 .onSuccess { shelves -> _state.update { it.copy(loading = false, searchResults = shelves) } }
-                .onFailure { error -> _state.update { it.copy(loading = false, error = error.message ?: "Search failed") } }
+                .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    _state.update { it.copy(loading = false, error = error.message ?: "Search failed") }
+                }
         }
     }
 
     fun openCollection(collection: C) {
         // Keep the page being left so back can return to it.
         _state.value.openPage?.let(pageStack::addLast)
-        viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null, openPage = StreamingPage(title = collection.title)) }
+        reloadPage(collection)
+    }
+
+    private fun reloadPage(collection: C) {
+        launchLoad {
+            val placeholder = StreamingPage<T, C>(title = collection.title, origin = collection)
+            _state.update {
+                it.copy(loading = true, error = null, openPage = placeholder, pageDepth = pageDepth(placeholder))
+            }
             runCatching { loadPage(collection) }
                 .onSuccess { page ->
                     val title = page.title.ifBlank { collection.title }
-                    _state.update { it.copy(loading = false, openPage = page.copy(title = title)) }
+                    _state.update { it.copy(loading = false, openPage = page.copy(title = title, origin = collection)) }
                 }
                 .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
                     _state.update { it.copy(loading = false, error = error.message ?: "Could not open ${collection.title}") }
                 }
         }
@@ -148,8 +277,9 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
 
     /** Back from an open page: to the previous page, or to the tab. */
     fun closePage() {
+        if (_state.value.loading) loadJob?.cancel()
         val previous = pageStack.removeLastOrNull()
-        _state.update { it.copy(openPage = previous, error = null) }
+        _state.update { it.copy(openPage = previous, error = null, loading = false, pageDepth = pageDepth(previous)) }
     }
 
     /** Suggestions while typing in search. */
@@ -173,25 +303,27 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
         val collection = page.source ?: return
         if (page.tracks.isEmpty()) return
         viewModelScope.launch {
-            _state.update { it.copy(status = "Importing ${page.title}…") }
-            val message = runCatching { importAsPlaylist(collection, page.title, page.tracks.distinctBy { it.key }) }
+            showStatus(StreamingStatus("Importing ${page.title}…", StreamingStatusKind.PROGRESS))
+            val status = runCatching { importAsPlaylist(collection, page.title, page.tracks.distinctBy { it.key }) }
                 .fold(
-                    onSuccess = { count -> "Imported ${page.title} · $count songs" },
-                    onFailure = { error -> "Import failed: ${error.message ?: page.title}" },
+                    onSuccess = { count -> StreamingStatus("Imported ${page.title} · $count songs", StreamingStatusKind.SUCCESS) },
+                    onFailure = { error -> StreamingStatus("Import failed: ${error.message ?: page.title}", StreamingStatusKind.ERROR) },
                 )
-            _state.update { it.copy(status = message) }
-            delay(3000)
-            _state.update { if (it.status == message) it.copy(status = null) else it }
+            showStatus(status)
         }
     }
 
+    /** Signs out and stays on the screen: the feed reloads signed out. */
     fun logout() {
+        loadJob?.cancel()
+        pageStack.clear()
         signOut()
-        _state.value = StreamingDashboardState(loggedOut = true)
+        _state.value = StreamingDashboardState()
+        showStatus(StreamingStatus("Signed out of $serviceName", StreamingStatusKind.INFO))
     }
 
     private fun refresh(tab: StreamingTab) {
-        viewModelScope.launch {
+        launchLoad {
             _state.update { it.copy(loading = true, error = null, tab = tab) }
             runCatching { if (tab == StreamingTab.LIBRARY) loadLibrary() else loadFeed() }
                 .onSuccess { shelves ->
@@ -201,6 +333,7 @@ abstract class StreamingDashboardViewModel<T : StreamingTrack, C : StreamingColl
                     }
                 }
                 .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
                     _state.update { it.copy(loading = false, error = error.message ?: "Could not load $serviceName") }
                 }
         }
