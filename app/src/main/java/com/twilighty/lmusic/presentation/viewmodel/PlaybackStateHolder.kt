@@ -28,6 +28,7 @@ import com.google.android.gms.cast.MediaStatus
 import timber.log.Timber
 import com.twilighty.lmusic.utils.QueueUtils
 import com.twilighty.lmusic.utils.MediaItemBuilder
+import com.twilighty.lmusic.utils.AppUiVisibility
 import kotlin.math.abs
 
 @Singleton
@@ -543,6 +544,12 @@ class PlaybackStateHolder @Inject constructor(
                         }
                     }
                 } else {
+                     // These ticks only feed the UI. With no LMusic screen started (screen off or
+                     // another app in front) wait here; the first tick after returning is immediate.
+                     if (!AppUiVisibility.isVisible.value) {
+                         AppUiVisibility.awaitVisible()
+                         continue
+                     }
                      val controller = mediaController
                      // Media3: Check isPlaying or playbackState == READY/BUFFERING
                      if (controller != null && controller.isPlaying && !isSeeking) {
