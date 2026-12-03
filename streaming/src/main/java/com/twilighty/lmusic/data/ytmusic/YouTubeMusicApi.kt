@@ -5,6 +5,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.Cookie
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -15,6 +17,12 @@ import java.util.concurrent.TimeUnit
 
 class YouTubeMusicApi(
     okHttpClient: OkHttpClient,
+    /**
+     * Called with the cookie a signed-in request was sent with and the fresh `name=value`
+     * pairs YouTube set in its response (it rotates SIDCC and the PSIDTS cookies), so the
+     * owner can merge and persist them. Only signed-in requests report cookies.
+     */
+    private val onCookiesRefreshed: ((requestCookie: String, freshCookies: String) -> Unit)? = null,
 ) {
     private val http = YouTubeMusicClients.http(okHttpClient).newBuilder()
         .callTimeout(30, TimeUnit.SECONDS)
@@ -66,6 +74,21 @@ class YouTubeMusicApi(
             putJsonObject("target") { put("videoId", videoId) }
         }.toString()
         return post(session, YouTubeMusicClients.METADATA, if (liked) "like/like" else "like/removelike", body)
+    }
+
+    /**
+     * The signed-in account (name, handle, email, photo). Throws when YouTube does not treat
+     * the session as signed in, so a half-finished sign-in is never saved.
+     */
+    suspend fun accountMenu(session: YouTubeMusicSession): YouTubeMusicAccountInfo {
+        if (!session.isLoggedIn) throw IllegalStateException("Not signed in")
+        val body = buildJsonObject {
+            put("context", clientContext(session, YouTubeMusicClients.METADATA))
+        }.toString()
+        val response = post(session, YouTubeMusicClients.METADATA, "account/account_menu", body)
+        if (YouTubeMusicAuth.reportsLoggedOut(response)) throw YouTubeMusicSessionExpiredException()
+        return YouTubeMusicAuth.parseAccountMenu(response)
+            ?: throw IllegalStateException("YouTube Music did not return the signed-in account")
     }
 
     /** Plain YouTube search, filtered to videos. */
@@ -142,9 +165,11 @@ class YouTubeMusicApi(
                 session.visitorData.takeIf { it.isNotBlank() }?.let {
                     header("X-Goog-Visitor-Id", it)
                 }
-                // The web account cookie only goes to clients that accept cookies.
+                // The web account cookie only goes to clients that accept cookies (WEB_REMIX),
+                // never to the stream clients.
                 if (session.cookie.isNotBlank() && client.loginSupported) {
                     header("Cookie", session.cookie)
+                    header("X-Goog-AuthUser", session.sessionIndex.trim().ifBlank { "0" })
                     YouTubeMusicAuth.authorizationHeader(
                         cookie = session.cookie,
                         origin = origin,
@@ -155,12 +180,29 @@ class YouTubeMusicApi(
             .post(body.toRequestBody(JSON))
             .build()
         http.newCall(request).execute().use { response ->
+            if (session.cookie.isNotBlank() && client.loginSupported) {
+                reportFreshCookies(session.cookie, response.request.url.toString(), response.headers("Set-Cookie"))
+            }
             val text = response.body.string()
             if (!response.isSuccessful) {
                 throw IOException("YouTube Music $path failed (${response.code})")
             }
             text
         }
+    }
+
+    private fun reportFreshCookies(requestCookie: String, url: String, setCookies: List<String>) {
+        val listener = onCookiesRefreshed ?: return
+        if (setCookies.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val httpUrl = runCatching { url.toHttpUrl() }.getOrNull() ?: return
+        val fresh = setCookies
+            .mapNotNull { Cookie.parse(httpUrl, it) }
+            .filter { it.expiresAt > now && it.value.isNotBlank() }
+            .joinToString("; ") { "${it.name}=${it.value}" }
+        if (fresh.isBlank()) return
+        if (YouTubeMusicAuth.mergeCookies(requestCookie, fresh) == YouTubeMusicAuth.mergeCookies(requestCookie)) return
+        runCatching { listener(requestCookie, fresh) }
     }
 
     private fun clientContext(session: YouTubeMusicSession, client: YouTubeMusicClient) = buildJsonObject {
@@ -179,8 +221,10 @@ class YouTubeMusicApi(
         }
         putJsonObject("user") {
             put("lockedSafetyMode", false)
-            if (client.loginSupported && session.dataSyncId.isNotBlank()) {
-                put("onBehalfOfUser", session.dataSyncId)
+            // Old saved sessions hold the raw DATASYNC_ID ("<id>||"), so normalise here too.
+            val onBehalfOf = YouTubeMusicAuth.normalizeDataSyncId(session.dataSyncId)
+            if (client.loginSupported && session.cookie.isNotBlank() && onBehalfOf.isNotBlank()) {
+                put("onBehalfOfUser", onBehalfOf)
             }
         }
     }
