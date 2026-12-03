@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="smart_crossfade_title">Smart crossfade</string>
+    <string name="smart_crossfade_subtitle">Adapts to each song\'s intro and ending. Local files only.</string>
+    <string name="smart_crossfade_subtitle_crossfade_off">Adapts to each song\'s intro and ending. Local files only. Turn on crossfade to use it.</string>
+</resources>
