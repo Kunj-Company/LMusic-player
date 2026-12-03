@@ -12,9 +12,11 @@ import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.service.MusicNotificationProvider
 import com.twilighty.lmusic.data.service.SleepTimerReceiver
 import com.twilighty.lmusic.data.EotStateHolder
+import com.twilighty.lmusic.data.CountedPlayStateHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,7 @@ class SleepTimerStateHolder @Inject constructor(
     // Internal jobs
     private var sleepTimerJob: Job? = null
     private var eotSongMonitorJob: Job? = null
+    private var countedPlayMonitorJob: Job? = null
 
     // Dependencies that will be injected via initialize
     private val alarmManager: AlarmManager =
@@ -88,6 +91,17 @@ class SleepTimerStateHolder @Inject constructor(
         this.mediaControllerProvider = mediaControllerProvider
         this.currentSongIdProvider = currentSongIdProvider
         this.songTitleResolver = songTitleResolver
+
+        // A timer set under an earlier ViewModel still needs clearing when it runs out.
+        _sleepTimerEndTimeMillis.value?.let { scheduleSleepTimerExpiry(scope, it) }
+
+        // The service ends counted play on its own (count reached, song changed); reset the UI count then.
+        countedPlayMonitorJob?.cancel()
+        countedPlayMonitorJob = scope.launch {
+            CountedPlayStateHolder.active.collect { active ->
+                if (!active) _playCount.value = 1f
+            }
+        }
     }
 
     /**
@@ -155,10 +169,32 @@ class SleepTimerStateHolder @Inject constructor(
             )
         }
 
+        scheduleSleepTimerExpiry(scope, endTime)
+
         scope.launch {
             toastEmitter?.invoke(
                 context.getString(R.string.sleep_timer_set_for_minutes_toast, durationMinutes)
             )
+        }
+    }
+
+    /**
+     * The service pauses when the alarm fires; clear the timer UI at the same time,
+     * so the chip and sheet do not keep showing a timer that has already run out.
+     */
+    private fun scheduleSleepTimerExpiry(scope: CoroutineScope, endTime: Long) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = scope.launch {
+            while (true) {
+                val remaining = endTime - System.currentTimeMillis()
+                if (remaining <= 0L) break
+                delay(remaining)
+            }
+            if (_sleepTimerEndTimeMillis.value == endTime) {
+                _sleepTimerEndTimeMillis.value = null
+                _activeTimerDurationMinutes.value = null
+                _activeTimerValueDisplay.value = null
+            }
         }
     }
 
@@ -299,6 +335,7 @@ class SleepTimerStateHolder @Inject constructor(
     fun onCleared() {
         sleepTimerJob?.cancel()
         eotSongMonitorJob?.cancel()
+        countedPlayMonitorJob?.cancel()
         scope = null
         toastEmitter = null
         mediaControllerProvider = null

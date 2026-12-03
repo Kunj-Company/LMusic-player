@@ -69,6 +69,7 @@ import com.twilighty.lmusic.data.repository.MusicRepository
 import com.twilighty.lmusic.data.service.MusicNotificationProvider
 import com.twilighty.lmusic.data.service.MusicService
 import com.twilighty.lmusic.data.service.player.CastPlayer
+import com.twilighty.lmusic.data.service.player.REMOTE_MEDIA_SCHEMES
 import com.twilighty.lmusic.data.service.http.MediaFileHttpServerService
 import com.twilighty.lmusic.data.service.player.DualPlayerEngine
 import com.twilighty.lmusic.data.worker.SyncManager
@@ -3064,6 +3065,15 @@ class PlayerViewModel @Inject constructor(
                 }
             }
 
+            // A YouTube song replaces the current one only once its stream is found and its
+            // first bytes are cached, so the current song keeps playing meanwhile, and keeps
+            // playing if the new one cannot be played at all.
+            if (castStateHolder.castSession.value == null &&
+                !prepareStreamedStartSong(validStartSong)
+            ) {
+                return@launch
+            }
+
             // Store the original order so we can "unshuffle" later if the user turns shuffle off
             queueStateHolder.setOriginalQueueOrder(validSongs)
             queueStateHolder.saveOriginalQueueState(validSongs, queueName)
@@ -3294,15 +3304,7 @@ class PlayerViewModel @Inject constructor(
             // Pre-resolve the starting song's cloud URI before ExoPlayer touches it.
             // This populates the resolvedUriCache so resolveDataSpec finds it instantly.
             val startingUri = MediaItemBuilder.playbackUri(effectiveStartSong)
-            if (
-                startingUri.scheme == "telegram" ||
-                startingUri.scheme == "netease" ||
-                startingUri.scheme == "qqmusic" ||
-                startingUri.scheme == "navidrome" ||
-                startingUri.scheme == "jellyfin" ||
-                startingUri.scheme == "ytmusic" ||
-                startingUri.scheme == "jiosaavn"
-            ) {
+            if (startingUri.scheme in REMOTE_MEDIA_SCHEMES) {
                 if (startingUri.scheme == "telegram") {
                     ensureTelegramPlaybackObserversStarted()
                 }
@@ -3345,17 +3347,24 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /** False (after telling the user) when a streamed start song has no playable stream. */
+    private suspend fun prepareStreamedStartSong(song: Song): Boolean {
+        val uri = MediaItemBuilder.playbackUri(song)
+        if (uri.scheme != "ytmusic") return true
+        setPreparingSong(song.id)
+        val ready = runCatching { dualPlayerEngine.prepareStreamedStart(uri) }.getOrDefault(false)
+        if (!ready) {
+            clearPreparingSongIfMatching(song.id)
+            _toastEvents.emit("Couldn't play ${song.title}")
+        }
+        return ready
+    }
+
     private suspend fun buildResolvedPlaybackMediaItem(song: Song): MediaItem {
         val mediaItem = MediaItemBuilder.build(song)
         val originalUri = mediaItem.localConfiguration?.uri ?: return mediaItem
         val scheme = originalUri.scheme
-        if (
-            scheme != "telegram" &&
-            scheme != "netease" &&
-            scheme != "qqmusic" &&
-            scheme != "navidrome" &&
-            scheme != "jellyfin"
-        ) {
+        if (scheme !in REMOTE_MEDIA_SCHEMES) {
             return mediaItem
         }
 
