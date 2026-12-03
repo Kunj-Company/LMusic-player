@@ -191,7 +191,7 @@ fun ExperimentalSettingsPage(ctx: SettingsPageContext) {
                 title = stringResource(R.string.settings2_experimental_daily_mix),
                 subtitle = stringResource(R.string.settings2_experimental_daily_mix_desc),
                 icon = { Icon(painterResource(R.drawable.rounded_instant_mix_24), null, tint = MaterialTheme.colorScheme.secondary) },
-                primaryActionLabel = stringResource(R.string.settings2_experimental_daily_mix),
+                primaryActionLabel = stringResource(R.string.rebuild),
                 onPrimaryAction = { showRegenerateDailyMixDialog = true }
             )
         }
@@ -200,7 +200,7 @@ fun ExperimentalSettingsPage(ctx: SettingsPageContext) {
                 title = stringResource(R.string.settings2_experimental_stats),
                 subtitle = stringResource(R.string.settings2_experimental_stats_desc),
                 icon = { Icon(painterResource(R.drawable.rounded_monitoring_24), null, tint = MaterialTheme.colorScheme.secondary) },
-                primaryActionLabel = stringResource(R.string.settings2_experimental_stats),
+                primaryActionLabel = stringResource(R.string.rebuild),
                 onPrimaryAction = { showRegenerateStatsDialog = true }
             )
         }

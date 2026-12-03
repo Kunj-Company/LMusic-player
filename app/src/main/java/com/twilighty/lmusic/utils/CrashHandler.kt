@@ -8,7 +8,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Data class representing a saved crash log entry (kept for the older [com.twilighty.lmusic.presentation.components.CrashReportDialog]).
+ * Data class representing a saved crash log entry.
  */
 data class CrashLogData(
     val timestamp: Long,

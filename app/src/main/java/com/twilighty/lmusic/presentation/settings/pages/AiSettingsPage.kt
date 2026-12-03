@@ -148,7 +148,7 @@ fun AiSettingsPage(ctx: SettingsPageContext) {
         settingsViewModel.loadModelsForCurrentProvider()
     }
 
-    // Provider
+    // Provider, its key and its model share one group.
     SettingsGroup(title = stringResource(R.string.settings2_ai_provider_section)) {
         SettingsRow(ctx, ROW_PROVIDER) {
             ThemeSelectorItem(
@@ -181,10 +181,8 @@ fun AiSettingsPage(ctx: SettingsPageContext) {
                 }
             )
         }
-    }
 
-    // API key
-    SettingsGroup(title = stringResource(R.string.settings2_ai_key_section)) {
+        // API key
         val provider = AiProvider.fromString(aiProvider)
         val sourceLabel = when (provider) {
             AiProvider.GEMINI -> stringResource(R.string.settings2_ai_source_gemini)
@@ -206,11 +204,9 @@ fun AiSettingsPage(ctx: SettingsPageContext) {
                 subtitle = stringResource(R.string.settings2_ai_key_desc, sourceLabel)
             )
         }
-    }
 
-    // Model: only once a key is saved.
-    if (currentAiApiKey.isNotBlank()) {
-        SettingsGroup(title = stringResource(R.string.settings2_ai_model_section)) {
+        // Model: only once a key is saved.
+        if (currentAiApiKey.isNotBlank()) {
             SettingsRow(ctx, ROW_MODEL) {
                 if (uiState.isLoadingModels) {
                     Surface(
