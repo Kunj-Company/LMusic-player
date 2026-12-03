@@ -112,7 +112,6 @@ fun LibraryActionRow(
     folderRootLabel: String,
     onFolderClick: (String) -> Unit,
     onNavigateBack: () -> Unit,
-    isShuffleEnabled: Boolean = false,
     // Storage Filter
     showStorageFilterButton: Boolean = false,
     currentStorageFilter: com.twilighty.lmusic.data.model.StorageFilter = com.twilighty.lmusic.data.model.StorageFilter.ALL,

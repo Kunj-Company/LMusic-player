@@ -7,20 +7,22 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.twilighty.lmusic.R
 import com.twilighty.lmusic.data.preferences.AppColorStyle
 import com.twilighty.lmusic.data.preferences.AppLanguage
 import com.twilighty.lmusic.data.preferences.AppThemeMode
-import com.twilighty.lmusic.data.preferences.CollagePattern
 import com.twilighty.lmusic.data.preferences.LaunchTab
 import com.twilighty.lmusic.data.preferences.LibraryNavigationMode
 import com.twilighty.lmusic.data.preferences.NavBarStyle
 import com.twilighty.lmusic.data.preferences.ThemePreference
+import com.twilighty.lmusic.presentation.components.ReorderTabsSheet
 import com.twilighty.lmusic.presentation.screens.HighRefreshRateSettingItem
 import com.twilighty.lmusic.presentation.settings.SettingsChoiceRow
 import com.twilighty.lmusic.presentation.settings.SettingsCost
@@ -36,10 +38,9 @@ import com.twilighty.lmusic.presentation.settings.SettingsSwitchRow
 import com.twilighty.lmusic.presentation.settings.SettingsValueRow
 import com.twilighty.lmusic.presentation.settings.costNote
 import com.twilighty.lmusic.presentation.settings.settingsRow
-import com.twilighty.lmusic.presentation.yuyu.YuyuHomeSettingsViewModel
 
 // Owner: page agent B3. Page: SettingsPage.APPEARANCE.
-// Appearance: theme, colours, language, links to the three sub-pages, Home, start and layout.
+// Appearance: theme, colours, language, links to the three sub-pages, start and layout.
 // How to write a page: see the guide at the top of SettingsPageScreen.kt.
 
 private const val PAGE_ID = "appearance"
@@ -48,11 +49,9 @@ private const val ROW_LANGUAGE = "app_language_tag"
 private const val ROW_OPEN_PLAYER = "open_appearance_player"
 private const val ROW_OPEN_NAVBAR = "open_appearance_navbar"
 private const val ROW_OPEN_SCREENSAVER = "open_appearance_screensaver"
-private const val ROW_CLASSIC_HOME = "show_classic_home_sections"
-private const val ROW_COLLAGE_PATTERN = "collage_pattern"
-private const val ROW_COLLAGE_ROTATE = "collage_auto_rotate"
 private const val ROW_START_ON = "launch_tab"
 private const val ROW_LIBRARY_TABS = "library_navigation_mode"
+private const val ROW_REORDER_LIBRARY_TABS = "library_tabs_order"
 private const val ROW_SMOOTH_CORNERS = "use_smooth_corners"
 private const val ROW_HIGH_REFRESH_RATE = "high_refresh_rate"
 
@@ -83,24 +82,6 @@ val appearanceSearchEntries: List<SettingsSearchEntry> = listOf(
         ),
     ),
     SettingsSearchEntry(
-        rowId = ROW_CLASSIC_HOME, pageId = PAGE_ID, title = "Show classic Home sections",
-        keywords = listOf("home collage", "album collage", "daily mix", "your mix", "old home"),
-        section = "Home",
-    ),
-    SettingsSearchEntry(
-        rowId = ROW_COLLAGE_PATTERN, pageId = PAGE_ID, title = "Collage pattern",
-        keywords = listOf(
-            "home collage", "your mix", "shape", "cosmic swirl", "honeycomb groove",
-            "vinyl stack", "pixel mosaic", "stardust scatter",
-        ),
-        section = "Home",
-    ),
-    SettingsSearchEntry(
-        rowId = ROW_COLLAGE_ROTATE, pageId = PAGE_ID, title = "Rotate collage patterns",
-        keywords = listOf("auto-rotate patterns", "auto rotate", "cycle patterns", "home collage"),
-        section = "Home",
-    ),
-    SettingsSearchEntry(
         rowId = ROW_START_ON, pageId = PAGE_ID, title = "Start on",
         keywords = listOf(
             "default tab", "launch tab", "start screen", "startup", "home", "search", "library",
@@ -113,6 +94,11 @@ val appearanceSearchEntries: List<SettingsSearchEntry> = listOf(
         keywords = listOf(
             "library navigation", "tab row", "compact pill", "pill and grid", "app navigation",
         ),
+        section = "Start and layout",
+    ),
+    SettingsSearchEntry(
+        rowId = ROW_REORDER_LIBRARY_TABS, pageId = PAGE_ID, title = "Reorder Library tabs",
+        keywords = listOf("reorder", "tab order", "arrange", "rearrange", "library tabs"),
         section = "Start and layout",
     ),
     SettingsSearchEntry(
@@ -131,6 +117,7 @@ val appearanceSearchEntries: List<SettingsSearchEntry> = listOf(
     ),
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) // PlayerViewModel tab order
 @Composable
 fun AppearanceSettingsPage(ctx: SettingsPageContext) {
     val uiState = ctx.uiState
@@ -138,8 +125,10 @@ fun AppearanceSettingsPage(ctx: SettingsPageContext) {
     val context = LocalContext.current
     val useSmoothCorners by settingsViewModel.useSmoothCorners.collectAsStateWithLifecycle()
     val appColorStyle by settingsViewModel.appColorStyle.collectAsStateWithLifecycle()
-    val yuyuHomeSettings: YuyuHomeSettingsViewModel = hiltViewModel()
-    val showClassicHomeSections by yuyuHomeSettings.showClassicSections.collectAsStateWithLifecycle()
+    // Same view model and calls as the Library screen, so both entry points write one value.
+    val playerViewModel = ctx.playerViewModel
+    val libraryTabs by playerViewModel.libraryTabsFlow.collectAsStateWithLifecycle()
+    var showReorderTabsSheet by remember { mutableStateOf(false) }
 
     SettingsGroup {
         SettingsChoiceRow(
@@ -217,37 +206,6 @@ fun AppearanceSettingsPage(ctx: SettingsPageContext) {
         )
     }
 
-    SettingsGroup(title = stringResource(R.string.settings2_appearance_home)) {
-        SettingsSwitchRow(
-            title = stringResource(R.string.settings2_appearance_classic_home),
-            subtitle = stringResource(R.string.settings2_appearance_classic_home_desc),
-            checked = showClassicHomeSections,
-            onCheckedChange = { yuyuHomeSettings.setShowClassicSections(it) },
-            leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_view_column_24) },
-            modifier = Modifier.settingsRow(ctx, ROW_CLASSIC_HOME),
-        )
-        SettingsChoiceRow(
-            title = stringResource(R.string.settings2_appearance_collage_pattern),
-            subtitle = stringResource(R.string.settings2_appearance_collage_pattern_desc),
-            options = CollagePattern.entries.associate { it.storageKey to it.label },
-            selected = uiState.collagePattern.storageKey,
-            onSelected = { key ->
-                settingsViewModel.setCollagePattern(CollagePattern.fromStorageKey(key))
-            },
-            leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_view_column_24) },
-            valueBelow = true,
-            modifier = Modifier.settingsRow(ctx, ROW_COLLAGE_PATTERN),
-        )
-        SettingsSwitchRow(
-            title = stringResource(R.string.settings2_appearance_collage_rotate),
-            subtitle = stringResource(R.string.settings2_appearance_collage_rotate_desc),
-            checked = uiState.collageAutoRotate,
-            onCheckedChange = { settingsViewModel.setCollageAutoRotate(it) },
-            leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_shuffle_24) },
-            modifier = Modifier.settingsRow(ctx, ROW_COLLAGE_ROTATE),
-        )
-    }
-
     SettingsGroup(title = stringResource(R.string.settings2_appearance_start_layout)) {
         SettingsChoiceRow(
             title = stringResource(R.string.settings2_appearance_start_on),
@@ -273,6 +231,23 @@ fun AppearanceSettingsPage(ctx: SettingsPageContext) {
             onSelected = { settingsViewModel.setLibraryNavigationMode(it) },
             leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_library_music_24) },
             modifier = Modifier.settingsRow(ctx, ROW_LIBRARY_TABS),
+        )
+        SettingsValueRow(
+            title = stringResource(R.string.settings2_appearance_reorder_library_tabs),
+            subtitle = stringResource(R.string.settings2_appearance_reorder_library_tabs_desc),
+            value = null,
+            onClick = { showReorderTabsSheet = true },
+            leadingIcon = { SettingsLeadingIcon(R.drawable.rounded_drag_handle_24) },
+            modifier = Modifier.settingsRow(ctx, ROW_REORDER_LIBRARY_TABS),
+        )
+    }
+
+    if (showReorderTabsSheet) {
+        ReorderTabsSheet(
+            tabs = libraryTabs,
+            onReorder = { newOrder -> playerViewModel.saveLibraryTabsOrder(newOrder) },
+            onReset = { playerViewModel.resetLibraryTabsOrder() },
+            onDismiss = { showReorderTabsSheet = false },
         )
     }
 

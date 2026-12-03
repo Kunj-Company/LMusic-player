@@ -4,33 +4,28 @@ package com.twilighty.lmusic.presentation.screens
 
 import com.twilighty.lmusic.presentation.yuyu.Yuyu
 import com.twilighty.lmusic.presentation.yuyu.YuyuChip
-import com.twilighty.lmusic.presentation.yuyu.YuyuIconButton
-import com.twilighty.lmusic.presentation.yuyu.YuyuIconButtonStyle
 import com.twilighty.lmusic.presentation.yuyu.YuyuType
 import com.twilighty.lmusic.presentation.yuyu.YuyuArt
 import com.twilighty.lmusic.presentation.yuyu.YuyuAvatar
 import com.twilighty.lmusic.presentation.yuyu.YuyuShapes
 import com.twilighty.lmusic.presentation.yuyu.YuyuArtSquare
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.twilighty.lmusic.presentation.navigation.navigateSafely
-import com.twilighty.lmusic.presentation.navigation.navigateToTopLevelSafely
 import com.twilighty.lmusic.presentation.navigation.navigateSafelyReplacing
+import com.twilighty.lmusic.presentation.settings.SettingsPage
+import com.twilighty.lmusic.presentation.settings.openSettingsPage
 
 import android.os.Trace
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -65,9 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Deselect
@@ -115,6 +109,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -122,11 +119,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,13 +192,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -232,7 +223,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ripple
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.window.Dialog
@@ -869,26 +859,100 @@ fun LibraryScreen(
                     .background(headerContainerColor)
                     .statusBarsPadding()
             ) {
+                // Compact mode puts the tab pill in the title row. An earlier version did too and
+                // squeezed the tab name to a few clipped glyphs, so the width is budgeted here
+                // (resolveLibraryCompactHeaderLayout): the "Library" title shows before the pill
+                // when both fit, otherwise the pill takes its place. The only actions here are the
+                // watch-sync chip and the Settings gear: Search is a bottom-bar tab and New
+                // playlist is the "New" pill on the Playlists tab.
+                var titleRowWidthPx by remember { mutableStateOf(0) }
+                val compactHeaderLayout = if (isCompactNavigation) {
+                    val headerDensity = LocalDensity.current
+                    val headerTextMeasurer = rememberTextMeasurer()
+                    val libraryTitle = stringResource(R.string.presentation_batch_d_library_title)
+                    val fallbackRowWidthDp =
+                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+                    val headerTextWidths = remember(tabTitles, libraryTitle, headerDensity) {
+                        fun widthDp(text: String, style: TextStyle): Float = with(headerDensity) {
+                            headerTextMeasurer.measure(
+                                text = AnnotatedString(text),
+                                style = style,
+                                maxLines = 1,
+                                softWrap = false,
+                            ).size.width.toDp().value
+                        }
+                        val longestTabName = tabTitles.maxOfOrNull { rawId ->
+                            widthDp(
+                                (rawId.toLibraryTabIdOrNull() ?: LibraryTabId.SONGS).displayTitle(),
+                                LibraryTitlePillTextStyle
+                            )
+                        } ?: 0f
+                        Triple(
+                            longestTabName + LibraryTitlePillChromeWidth.value,
+                            widthDp(libraryTitle, YuyuType.h1),
+                            // Watch-sync chip: 10 dp padding each side, 18 dp icon, 4 dp gap, "100%".
+                            42f + widthDp("100%", YuyuType.label)
+                        )
+                    }
+                    resolveLibraryCompactHeaderLayout(
+                        rowWidthDp = if (titleRowWidthPx > 0) {
+                            with(headerDensity) { titleRowWidthPx.toDp().value }
+                        } else {
+                            fallbackRowWidthDp
+                        },
+                        pillIdealWidthDp = headerTextWidths.first,
+                        libraryTitleWidthDp = headerTextWidths.second,
+                        syncChipWidthDp = if (isSendingToWatch) headerTextWidths.third else 0f
+                    )
+                } else {
+                    null
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { titleRowWidthPx = it.width }
                         .heightIn(min = 64.dp)
                         .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // The title row is the same in both navigation modes. The compact tab pill
-                    // used to sit here too, sharing ~170dp with three 44dp actions (less with
-                    // the watch-sync chip), which squeezed its title to a few clipped glyphs.
-                    // It now has its own row below.
-                    Box(Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.presentation_batch_d_library_title),
-                            style = YuyuType.h1,
-                            color = Yuyu.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (compactHeaderLayout == null) {
+                        Box(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.presentation_batch_d_library_title),
+                                style = YuyuType.h1,
+                                color = Yuyu.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (compactHeaderLayout.showLibraryTitle) {
+                                Text(
+                                    text = stringResource(R.string.presentation_batch_d_library_title),
+                                    style = YuyuType.h1,
+                                    color = Yuyu.text,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            // Tap opens the tab chooser (which holds "Reorder tabs"); long-press
+                            // goes straight to reordering.
+                            LibraryTitleTabPill(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .widthIn(max = compactHeaderLayout.pillMaxWidthDp.dp),
+                                title = currentTabTitle,
+                                isExpanded = showTabSwitcherSheet,
+                                onClick = { showTabSwitcherSheet = true },
+                                onLongClick = { showReorderTabsSheet = true }
+                            )
+                        }
                     }
                     if (isSendingToWatch) {
                         val watchTransferProgress = activeWatchTransfer.value?.progress ?: 0f
@@ -918,16 +982,6 @@ fun LibraryScreen(
                             )
                         }
                     }
-                    YuyuIconButton(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        onClick = { navController.navigateToTopLevelSafely(Screen.Search.route) }
-                    )
-                    YuyuIconButton(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "New playlist",
-                        onClick = { showPlaylistCreationTypeDialog = true }
-                    )
                     com.twilighty.lmusic.presentation.yuyu.YuyuSettingsButton(
                         onClick = { navController.navigateSafely(Screen.Settings.route) }
                     )
@@ -959,57 +1013,16 @@ fun LibraryScreen(
                                             )
                                         )
                                     }
-                                }
-                            )
-                        }
-                        item(key = "lib_tab_edit") {
-                            YuyuIconButton(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.presentation_batch_d_reorder_tabs_cd),
-                                onClick = { showReorderTabsSheet = true },
-                                style = YuyuIconButtonStyle.Plain,
-                                size = 36.dp,
-                                iconSize = 18.dp,
-                                tint = Yuyu.textMuted
+                                },
+                                // Reordering has no button of its own in this row: long-press a
+                                // tab, or use Settings › Appearance › "Reorder Library tabs".
+                                onLongClick = { showReorderTabsSheet = true },
+                                onLongClickLabel = stringResource(R.string.presentation_batch_d_reorder_tabs_cd)
                             )
                         }
                     }
-                } else {
-                    // Compact: one full-width row with the current-tab pill (opens the tab
-                    // switcher) and the reorder button, then the page dots.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        LibraryNavigationPill(
-                            modifier = Modifier.weight(1f),
-                            title = currentTabTitle,
-                            isExpanded = showTabSwitcherSheet,
-                            iconRes = currentTab.iconRes(),
-                            pageIndex = pagerState.currentPage,
-                            compressForWatchTransfer = false,
-                            pillHeight = 48.dp,
-                            onClick = { showTabSwitcherSheet = true },
-                            onArrowClick = { showTabSwitcherSheet = true }
-                        )
-                        YuyuIconButton(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = stringResource(R.string.presentation_batch_d_reorder_tabs_cd),
-                            onClick = { showReorderTabsSheet = true },
-                            style = YuyuIconButtonStyle.Plain,
-                            iconSize = 20.dp,
-                            tint = Yuyu.textMuted
-                        )
-                    }
-                    CompactLibraryPagerIndicator(
-                        currentIndex = currentTabIndex,
-                        pageCount = tabTitles.size,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
-                    )
                 }
+                // Compact mode has no row of its own: the tab pill is in the title row above.
             }
         }
     ) { innerScaffoldPadding ->
@@ -1287,7 +1300,6 @@ fun LibraryScreen(
                                     folderRootLabel = playerUiState.folderSource.displayName,
                                     onFolderClick = { playerViewModel.navigateToFolder(it) },
                                     onNavigateBack = { playerViewModel.navigateBackFolder() },
-                                    isShuffleEnabled = isShuffleEnabled,
                                     showStorageFilterButton = currentTabId == LibraryTabId.SONGS ||
                                             currentTabId == LibraryTabId.ALBUMS ||
                                             currentTabId == LibraryTabId.ARTISTS ||
@@ -1756,22 +1768,13 @@ fun LibraryScreen(
         },
         isAiEnabled = hasActiveAiProviderApiKey,
         onSetupAiClick = {
-            navController.navigateSafely(Screen.SettingsCategory.createRoute("ai"))
+            navController.openSettingsPage(SettingsPage.AI)
         }
     )
 
     CreatePlaylistDialog(
         visible = showCreatePlaylistDialog,
         onDismiss = { showCreatePlaylistDialog = false },
-        onGenerateClick = {
-            showCreatePlaylistDialog = false
-            if (hasActiveAiProviderApiKey) {
-                playerViewModel.clearAiPlaylistError()
-                showCreateAiPlaylistDialog = true
-            } else {
-                Toast.makeText(context, context.getString(R.string.toast_set_gemini_api_key_first), Toast.LENGTH_SHORT).show()
-            }
-        },
         onCreate = { name, imageUri, color, icon, songIds, cropScale, cropPanX, cropPanY, shapeType, d1, d2, d3, d4, smartRuleKey ->
             playlistViewModel.createPlaylist(
                 name = name,
@@ -2133,38 +2136,74 @@ fun LibraryScreen(
     }
 }
 
+private val LibraryTitlePillTextStyle = YuyuType.h3
+private val LibraryTitlePillHeight = 40.dp
+// Everything in the pill except the tab name: 14 dp start, 2 dp gap, 20 dp chevron, 8 dp end,
+// plus 4 dp so pixel rounding never ellipsizes a name that fits.
+private val LibraryTitlePillChromeWidth = 48.dp
+
+/**
+ * Compact navigation's tab selector, sized to sit in the Library title row: the current tab's
+ * name with a chevron. It stands in for the page title, so TalkBack reads "Library tab: Songs".
+ * The name ellipsizes when the row is short; the touch target stays 48 dp tall.
+ */
 @Composable
-private fun CompactLibraryPagerIndicator(
-    currentIndex: Int,
-    pageCount: Int,
+private fun LibraryTitleTabPill(
+    title: String,
+    isExpanded: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (pageCount <= 1) return
-
-    val safeIndex = positiveMod(currentIndex, pageCount)
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    val haptics = com.twilighty.lmusic.presentation.haptics.LocalLMusicHaptics.current
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        label = "LibraryTitlePillArrow"
+    )
+    // Grow with the font scale so a large system font never clips the name vertically.
+    val pillHeight = with(LocalDensity.current) {
+        maxOf(LibraryTitlePillHeight, LibraryTitlePillTextStyle.lineHeight.toDp() + 16.dp)
+    }
+    val pillDescription = stringResource(R.string.presentation_batch_d_library_tab_pill_cd, title)
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(YuyuShapes.pill)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.presentation_batch_d_library_tab_pill_click_label),
+                onLongClickLabel = stringResource(R.string.presentation_batch_d_reorder_tabs_cd),
+                onLongClick = onLongClick,
+                onClick = { haptics.tap(); onClick() }
+            ),
+        contentAlignment = Alignment.CenterStart
     ) {
-        repeat(pageCount) { index ->
-            val selected = index == safeIndex
-            val width by animateDpAsState(
-                targetValue = if (selected) 22.dp else 10.dp,
-                label = "LibraryCompactPagerIndicatorWidth"
-            )
-            val alpha by animateFloatAsState(
-                targetValue = if (selected) 1f else 0.35f,
-                label = "LibraryCompactPagerIndicatorAlpha"
-            )
-
-            Box(
+        Row(
+            modifier = Modifier
+                .height(pillHeight)
+                .background(Yuyu.muted, YuyuShapes.pill)
+                .padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
                 modifier = Modifier
-                    .padding(horizontal = 3.dp)
-                    .height(4.dp)
-                    .width(width)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha))
+                    .weight(1f, fill = false)
+                    .semantics { contentDescription = pillDescription },
+                text = title,
+                style = LibraryTitlePillTextStyle,
+                color = Yuyu.text,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(arrowRotation),
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Yuyu.textSecondary
             )
         }
     }
@@ -2284,308 +2323,6 @@ private fun LibrarySyncOverlay(syncManager: com.twilighty.lmusic.data.worker.Syn
     }
 }
 
-@OptIn(ExperimentalAnimationApi::class)
-@Composable
-fun LibraryNavigationPill(
-    modifier: Modifier = Modifier,
-    title: String,
-    isExpanded: Boolean,
-    iconRes: Int,
-    showIcon: Boolean = true,
-    pageIndex: Int,
-    compressForWatchTransfer: Boolean,
-    pillHeight: Dp = 52.dp,
-    onClick: () -> Unit,
-    onArrowClick: () -> Unit
-) {
-    data class PillState(val pageIndex: Int, val iconRes: Int, val title: String)
-
-    val pillRadius = 50.dp//26.dp
-    val innerRadius = 4.dp
-    val titleHorizontalPadding = 14.dp
-    val titleIconSize = 22.dp
-    val titleIconSpacing = 10.dp
-    val arrowContentWidth = 36.dp
-    val pillGap = 4.dp
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    var availableWidthPx by remember { mutableStateOf(0) }
-
-    val animatedArrowCorner by animateDpAsState(
-        targetValue = if (isExpanded) pillRadius else innerRadius,
-        label = "ArrowCornerAnimation"
-    )
-    val compressionProgress by animateFloatAsState(
-        targetValue = if (compressForWatchTransfer) 1f else 0f,
-        label = "LibraryPillCompression"
-    )
-
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        label = "ArrowRotation"
-    )
-    val targetArrowHorizontalPadding =
-        LibraryNavigationPillArrowPaddingExpanded -
-                (LibraryNavigationPillArrowPaddingExpanded - LibraryNavigationPillArrowPaddingCompressed) *
-                compressionProgress
-    val animatedArrowHorizontalPadding by animateDpAsState(
-        targetValue = targetArrowHorizontalPadding,
-        label = "LibraryPillArrowPadding"
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp)
-            .onSizeChanged { availableWidthPx = it.width },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val baseTitleStyle = rememberLibraryNavigationPillTitleStyle(
-            widthAxis = LibraryNavigationPillTitleWidthMax
-        )
-        val idealTextWidth = with(density) {
-            textMeasurer.measure(
-                text = AnnotatedString(title),
-                style = baseTitleStyle,
-                maxLines = 1,
-                softWrap = false,
-            ).size.width.toDp()
-        }
-        val targetArrowWidth = arrowContentWidth + (targetArrowHorizontalPadding * 2)
-        val availableWidth = if (availableWidthPx > 0) {
-            with(density) { availableWidthPx.toDp() }
-        } else {
-            // High fallback value for initial composition
-            1000.dp
-        }
-        val maxTitleWidth = (availableWidth - targetArrowWidth - pillGap - 40.dp).coerceAtLeast(0.dp)
-        val idealTitleWidth = idealTextWidth +
-                titleHorizontalPadding * 2 +
-                (if (showIcon) (titleIconSize + titleIconSpacing) else 0.dp) +
-                4.dp // Tiny safety buffer
-        val naturalTitleWidth = minOf(idealTitleWidth, maxTitleWidth)
-        val minCompressedTitleWidth = (
-                titleHorizontalPadding * 2 +
-                        titleIconSize +
-                        titleIconSpacing +
-                        LibraryNavigationPillMinimumTextWidth
-                ).coerceAtMost(maxTitleWidth)
-        val forcedCompressionWidth = minOf(
-            LibraryNavigationPillForcedCompressionWidth,
-            (naturalTitleWidth - minCompressedTitleWidth).coerceAtLeast(0.dp),
-        )
-        val targetTitleWidth = (
-                naturalTitleWidth - (forcedCompressionWidth * compressionProgress)
-                ).coerceAtLeast(minCompressedTitleWidth)
-        val widthCompressionRatio = if (idealTitleWidth.value > 0f) {
-            (targetTitleWidth.value / idealTitleWidth.value).coerceIn(0f, 1f)
-        } else {
-            1f
-        }
-        val widthAxisBySpace = LibraryNavigationPillTitleWidthMin +
-                (LibraryNavigationPillTitleWidthMax - LibraryNavigationPillTitleWidthMin) *
-                widthCompressionRatio.coerceIn(0f, 1f)
-        val forcedWidthAxis = LibraryNavigationPillTitleWidthMax -
-                (LibraryNavigationPillTitleWidthMax - LibraryNavigationPillCompressedWidthAxis) *
-                compressionProgress
-        val targetWidthAxis = minOf(widthAxisBySpace, forcedWidthAxis)
-        val animatedTitleWidth by animateDpAsState(
-            targetValue = targetTitleWidth,
-            label = "LibraryPillTitleWidth"
-        )
-        val animatedWidthAxis by animateFloatAsState(
-            targetValue = targetWidthAxis,
-            label = "LibraryPillTitleAxis"
-        )
-        val titleStyle = rememberLibraryNavigationPillTitleStyle(widthAxis = animatedWidthAxis)
-        // Grow with the font scale so a large system font never clips the title vertically.
-        val scaledPillHeight = with(density) {
-            maxOf(pillHeight, baseTitleStyle.lineHeight.toDp() + 16.dp)
-        }
-
-        Row(
-            modifier = Modifier.height(scaledPillHeight),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(pillGap)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(
-                    topStart = pillRadius,
-                    bottomStart = pillRadius,
-                    topEnd = innerRadius,
-                    bottomEnd = innerRadius
-                ),
-                tonalElevation = 8.dp,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .width(animatedTitleWidth)
-                    .height(scaledPillHeight)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = pillRadius,
-                            bottomStart = pillRadius,
-                            topEnd = innerRadius,
-                            bottomEnd = innerRadius
-                        )
-                    )
-                    .clickable(onClick = onClick)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(horizontal = titleHorizontalPadding),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    AnimatedContent(
-                        targetState = PillState(pageIndex = pageIndex, iconRes = iconRes, title = title),
-                        transitionSpec = {
-                            // Calculate direction based on shortest path for potentially infinite/large page indices
-                            val diff = targetState.pageIndex - initialState.pageIndex
-                            val direction = when {
-                                diff == 0 -> 0
-                                // If the absolute difference is very large, it's likely a wrap-around or a direct jump
-                                // We treat jumps as "forward" if positive, but we could also check a threshold
-                                abs(diff) > 1 -> diff.coerceIn(-1, 1)
-                                else -> diff
-                            }
-
-                            val slideIn = slideInHorizontally { fullWidth ->
-                                if (direction >= 0) fullWidth else -fullWidth
-                            } + fadeIn(animationSpec = tween(220))
-
-                            val slideOut = slideOutHorizontally { fullWidth ->
-                                if (direction >= 0) -fullWidth else fullWidth
-                            } + fadeOut(animationSpec = tween(220))
-
-                            slideIn.togetherWith(slideOut)
-                        },
-                        label = "LibraryPillTitle"
-                    ) { targetState ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AnimatedVisibility(
-                                visible = showIcon,
-                                enter = expandHorizontally(
-                                    animationSpec = tween(durationMillis = 220),
-                                    expandFrom = Alignment.Start
-                                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-                                exit = shrinkHorizontally(
-                                    animationSpec = tween(durationMillis = 220),
-                                    shrinkTowards = Alignment.Start
-                                ) + fadeOut(animationSpec = tween(durationMillis = 160))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = targetState.iconRes),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(titleIconSize),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Spacer(modifier = Modifier.width(titleIconSpacing))
-                                }
-                            }
-                            Text(
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .padding(end = 4.dp), // Add slight end padding for safety
-                                text = targetState.title,
-                                style = titleStyle,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Visible, // Change to Visible to prevent early ellipsis
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(
-                    topStart = animatedArrowCorner,
-                    bottomStart = animatedArrowCorner,
-                    topEnd = pillRadius,
-                    bottomEnd = pillRadius
-                ),
-                tonalElevation = 8.dp,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .height(scaledPillHeight)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = animatedArrowCorner,
-                            bottomStart = animatedArrowCorner,
-                            topEnd = pillRadius,
-                            bottomEnd = pillRadius
-                        )
-                    )
-                    .clickable(
-                        indication = ripple(),
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = onArrowClick
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = animatedArrowHorizontalPadding)
-                        .width(arrowContentWidth),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        modifier = Modifier.rotate(arrowRotation),
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.presentation_batch_d_expand_tab_menu_cd),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-        }
-    }
-}
-
-private const val LibraryNavigationPillTitleWidthMin = 18f
-private const val LibraryNavigationPillTitleWidthMax = 100f
-private const val LibraryNavigationPillCompressedWidthAxis = 74f
-private val LibraryNavigationPillForcedCompressionWidth = 12.dp
-private val LibraryNavigationPillMinimumTextWidth = 56.dp
-private val LibraryNavigationPillArrowPaddingExpanded = 10.dp
-private val LibraryNavigationPillArrowPaddingCompressed = 4.dp
-
-@OptIn(ExperimentalTextApi::class)
-@Composable
-private fun rememberLibraryNavigationPillTitleStyle(widthAxis: Float): TextStyle {
-    return remember(widthAxis) {
-        TextStyle(
-            fontFamily = FontFamily(
-                Font(
-                    resId = R.font.gflex_variable,
-                    variationSettings = FontVariation.Settings(
-                        FontVariation.weight(400),
-                        FontVariation.width(widthAxis.coerceIn(
-                            LibraryNavigationPillTitleWidthMin,
-                            LibraryNavigationPillTitleWidthMax
-                        )),
-                        FontVariation.Setting("ROND", 100f),
-                        FontVariation.Setting("XTRA", 520f),
-                        FontVariation.Setting("YOPQ", 90f),
-                        FontVariation.Setting("YTLC", 505f)
-                    )
-                )
-            ),
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 26.sp,
-            lineHeight = 28.sp,
-            letterSpacing = (-0.2).sp
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryTabSwitcherSheet(
@@ -2628,7 +2365,7 @@ private fun LibraryTabSwitcherSheet(
             ) {
                 itemsIndexed(
                     items = tabs,
-                    key = { index, tab -> "$tab-$index" },
+                    key = { _, tab -> tab },
                     contentType = { _, _ -> "library_tab_item" }
                 ) { index, rawId ->
                     val tabId = rawId.toLibraryTabIdOrNull() ?: return@itemsIndexed
