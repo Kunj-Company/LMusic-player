@@ -153,15 +153,18 @@ class AiStateHolder @Inject constructor(
 
         val scope = this.scope ?: return
 
-        scope.launch {
-            val allSongs = allSongsProvider?.invoke() ?: emptyList()
-            val favoriteIds = favoriteSongIdsProvider?.invoke() ?: emptySet()
-            _isGeneratingAiPlaylist.value = true
-            _aiError.value = null
-            _aiSuccess.value = false
+        // Mark the run as started before anything suspends. The Library's AI dialog closes when it
+        // sees "requested, not generating, no error"; setting this after the song query let the
+        // dialog close at once, so errors set later were never shown.
+        _isGeneratingAiPlaylist.value = true
+        _aiError.value = null
+        _aiSuccess.value = false
 
+        scope.launch {
             // Step 1: Pre-generation analysis
             try {
+                val allSongs = allSongsProvider?.invoke() ?: emptyList()
+                val favoriteIds = favoriteSongIdsProvider?.invoke() ?: emptySet()
                 _aiStatus.value = "Analyzing your library stats..."
                 val existingPlaylistNames = playlistPreferencesRepository.userPlaylistsFlow.first()
                     .map { it.name.trim() }
