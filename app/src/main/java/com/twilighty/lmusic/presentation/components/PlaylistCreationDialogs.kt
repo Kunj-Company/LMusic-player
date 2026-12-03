@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,6 +79,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -682,7 +685,12 @@ private fun CreateAiPlaylistContent(
             }
 
             if (!localError.isNullOrBlank() || !error.isNullOrBlank()) {
+                // The card sits below the advanced options; scroll it into view so a failure
+                // after tapping Generate isn't hidden off screen.
+                val errorBringIntoView = remember { BringIntoViewRequester() }
+                LaunchedEffect(localError, error) { errorBringIntoView.bringIntoView() }
                 Card(
+                    modifier = Modifier.bringIntoViewRequester(errorBringIntoView),
                     shape = AbsoluteSmoothCornerShape(
                         cornerRadiusTL = 16.dp,
                         smoothnessAsPercentTL = 60,

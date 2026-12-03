@@ -31,6 +31,19 @@ internal class AiProviderException(
         return statusCode == 404 || mentionsMissingModel
     }
 
+    /**
+     * The model is temporarily overloaded (Gemini answers 503 "high demand" / UNAVAILABLE). Another
+     * model of the same provider usually answers, so this is not a reason to give up on the provider.
+     */
+    fun isModelBusy(): Boolean {
+        if (isBillingIssue() || isApiKeyIssue()) return false
+        val text = buildSearchText()
+        return statusCode == 503 ||
+            text.contains("high demand") ||
+            text.contains("overloaded") ||
+            text.contains("\"unavailable\"")
+    }
+
     fun isBillingIssue(): Boolean {
         val text = buildSearchText()
         return statusCode == 402 ||
@@ -54,6 +67,9 @@ internal class AiProviderException(
     }
 
     fun shouldCooldown(): Boolean {
+        // A busy model is a short spike on one model; blocking the whole provider for minutes
+        // turned one 503 into "all providers on cooldown" on the next try.
+        if (isModelBusy()) return false
         val text = buildSearchText()
         return isBillingIssue() ||
             isApiKeyIssue() ||
@@ -111,6 +127,10 @@ internal object AiProviderSupport {
             "AI generation failed after trying ${failures.size} providers:\n" +
                 failures.joinToString("\n") { "• $it" }
     }
+
+    /** The model to try once when [currentModel] is busy, or null when it already is the default. */
+    fun busyRetryModel(currentModel: String, defaultModel: String): String? =
+        defaultModel.trim().takeIf { it.isNotBlank() && it != currentModel.trim() }
 
     fun selectRecoveryModel(
         currentModel: String,

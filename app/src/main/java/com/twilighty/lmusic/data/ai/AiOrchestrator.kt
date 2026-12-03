@@ -96,13 +96,22 @@ class AiOrchestrator @Inject constructor(
                 requestedModel
             )
 
-            val recoveredModel = recoverModelIfNeeded(
-                provider = provider,
-                apiKey = apiKey,
-                requestedModel = requestedModel,
-                client = client,
-                failure = failure
-            ) ?: throw failure
+            // A busy model gets one try on the provider's default model. The user's chosen model
+            // stays saved: the overload is usually over in minutes.
+            val recoveredModel = if (failure.isModelBusy()) {
+                com.twilighty.lmusic.data.ai.provider.AiProviderSupport.busyRetryModel(
+                    currentModel = requestedModel,
+                    defaultModel = client.getDefaultModel()
+                )
+            } else {
+                recoverModelIfNeeded(
+                    provider = provider,
+                    apiKey = apiKey,
+                    requestedModel = requestedModel,
+                    client = client,
+                    failure = failure
+                )
+            } ?: throw failure
 
             // Retry with recovered model (also with timeout)
             withTimeout(REQUEST_TIMEOUT_MS) {
