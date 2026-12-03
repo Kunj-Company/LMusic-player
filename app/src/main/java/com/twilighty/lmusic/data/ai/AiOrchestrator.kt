@@ -3,6 +3,7 @@ package com.twilighty.lmusic.data.ai
 
 import com.twilighty.lmusic.data.ai.provider.AiClientFactory
 import com.twilighty.lmusic.data.ai.provider.AiProvider
+import com.twilighty.lmusic.data.ai.provider.AiProviderSupport
 import com.twilighty.lmusic.data.database.AiCacheDao
 import com.twilighty.lmusic.data.database.AiCacheEntity
 import com.twilighty.lmusic.data.preferences.AiPreferencesRepository
@@ -95,13 +96,22 @@ class AiOrchestrator @Inject constructor(
                 requestedModel
             )
 
-            val recoveredModel = recoverModelIfNeeded(
-                provider = provider,
-                apiKey = apiKey,
-                requestedModel = requestedModel,
-                client = client,
-                failure = failure
-            ) ?: throw failure
+            // A busy model gets one try on the provider's default model. The user's chosen model
+            // stays saved: the overload is usually over in minutes.
+            val recoveredModel = if (failure.isModelBusy()) {
+                com.twilighty.lmusic.data.ai.provider.AiProviderSupport.busyRetryModel(
+                    currentModel = requestedModel,
+                    defaultModel = client.getDefaultModel()
+                )
+            } else {
+                recoverModelIfNeeded(
+                    provider = provider,
+                    apiKey = apiKey,
+                    requestedModel = requestedModel,
+                    client = client,
+                    failure = failure
+                )
+            } ?: throw failure
 
             // Retry with recovered model (also with timeout)
             withTimeout(REQUEST_TIMEOUT_MS) {
@@ -179,6 +189,7 @@ class AiOrchestrator @Inject constructor(
 
         val providersToTry = com.twilighty.lmusic.data.ai.provider.AiProviderSupport.buildProviderChain(userProvider)
         val failedProviders = mutableListOf<String>()
+        var firstFailure: Exception? = null
         val now = System.currentTimeMillis()
         
         for (provider in providersToTry) {
@@ -192,7 +203,8 @@ class AiOrchestrator @Inject constructor(
             try {
                 val apiKey = getApiKey(provider)
                 if (apiKey.isBlank()) {
-                    failedProviders.add("${provider.name}: no API key configured")
+                    // Fallback providers without a key were never tried; listing them as failures
+                    // made every error read as a missing key.
                     continue
                 }
 
@@ -246,6 +258,7 @@ class AiOrchestrator @Inject constructor(
                 val failure = com.twilighty.lmusic.data.ai.provider.AiProviderSupport.wrapThrowable(provider.displayName, e)
                 Timber.tag("AiOrchestrator").w(e, "Provider ${provider.name} failed: ${failure.message}")
                 failedProviders.add("${provider.name}: ${failure.message ?: "Unknown error"}")
+                if (firstFailure == null) firstFailure = failure
                 // Trigger cooldown only on provider-level outages and account problems.
                 if (failure.shouldCooldown()) {
                     providerCooldowns[provider] = now + COOLDOWN_DURATION_MS
@@ -254,21 +267,10 @@ class AiOrchestrator @Inject constructor(
         }
         
         // AI Integration: Bubble up a detailed, user-friendly error if all providers fail
-        val errorMessage = when {
-            failedProviders.all { it.contains("no API key") } ->
-                "No API key configured. Go to Settings → AI Integration to set up your API key."
-            
-            failedProviders.all { it.contains("cooldown") } ->
-                "All AI providers are on cooldown after recent errors. Wait a few minutes and try again."
-            
-            failedProviders.size == 1 ->
-                "AI generation failed: ${failedProviders.first()}"
-            
-            else ->
-                "AI generation failed after trying ${failedProviders.size} providers:\n${failedProviders.joinToString("\n• ", prefix = "• ")}"
-        }
-        
+        val errorMessage = AiProviderSupport.describeChainFailure(failedProviders)
+
         Timber.tag("AiOrchestrator").e("All providers failed. Details: %s", failedProviders.joinToString(" | "))
-        throw Exception(errorMessage)
+        // Keep the first provider failure as the cause so callers can tell key, quota and model errors apart.
+        throw Exception(errorMessage, firstFailure)
     }
 }

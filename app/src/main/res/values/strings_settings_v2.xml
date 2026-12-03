@@ -322,6 +322,7 @@
     <string name="settings2_ai_source_glm">Zhipu AI Open Platform (bigmodel.cn)</string>
     <string name="settings2_ai_source_openai">OpenAI Platform (platform.openai.com)</string>
     <string name="settings2_ai_source_openrouter">OpenRouter (openrouter.ai)</string>
+    <string name="settings2_ai_source_anthropic">Anthropic (console.anthropic.com)</string>
     <string name="settings2_ai_model_section">Model</string>
     <string name="settings2_ai_model">AI model</string>
     <string name="settings2_ai_model_desc">The model that answers requests.</string>

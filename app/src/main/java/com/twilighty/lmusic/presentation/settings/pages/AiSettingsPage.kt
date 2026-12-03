@@ -88,7 +88,7 @@ val aiSearchEntries: List<SettingsSearchEntry> = listOf(
         rowId = ROW_PROVIDER, pageId = PAGE_ID, title = "AI provider",
         keywords = listOf(
             "provider", "gemini", "google", "deepseek", "groq", "mistral", "nvidia", "kimi",
-            "moonshot", "glm", "zhipu", "openai", "chatgpt", "openrouter",
+            "moonshot", "glm", "zhipu", "openai", "chatgpt", "openrouter", "anthropic", "claude",
         ),
         section = SECTION_PROVIDER,
     ),
@@ -194,6 +194,7 @@ fun AiSettingsPage(ctx: SettingsPageContext) {
             AiProvider.GLM -> stringResource(R.string.settings2_ai_source_glm)
             AiProvider.OPENAI -> stringResource(R.string.settings2_ai_source_openai)
             AiProvider.OPENROUTER -> stringResource(R.string.settings2_ai_source_openrouter)
+            AiProvider.ANTHROPIC -> stringResource(R.string.settings2_ai_source_anthropic)
         }
 
         SettingsRow(ctx, ROW_API_KEY) {
