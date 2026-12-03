@@ -1,5 +1,9 @@
 # LMusic notes for Claude
 
+## Local notes (`.notes/`, git-ignored)
+
+Read `.notes/README.md` first when it exists. It holds decisions and their reasons, the 1.5.0 change log, release and signing steps (the local signing key location, versionCode rules, how CI publishes releases), device-testing lessons, how parallel sessions shared this checkout, and open follow-ups. Add to it when you make a decision worth remembering; never put passwords or keys in it.
+
 ## Build and test (Windows)
 
 - `minSdk` is 33 (Android 13) on the phone and 26 (Wear OS 2) on the watch, `shared` and `streaming`. It was 35 after the rebrand, but lint's `NewApi` check at 33 found no unguarded Android 14/15 calls (2026-10-20). Rerun that check before using any new platform API.
